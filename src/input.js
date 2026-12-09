@@ -2,6 +2,7 @@ import { GAME_CONFIG } from './config.js';
 
 const PREVENT_DEFAULT_KEYS = new Set([
   'Space',
+  'Tab',
   'ArrowUp',
   'ArrowDown',
   'ArrowLeft',
@@ -23,6 +24,7 @@ export class InputManager {
       active: false,
       down: false,
       justClicked: false,
+      wheelDelta: 0,
     };
 
     this._onKeyDown = this._handleKeyDown.bind(this);
@@ -32,6 +34,7 @@ export class InputManager {
     this._onMouseLeave = this._handleMouseLeave.bind(this);
     this._onMouseDown = this._handleMouseDown.bind(this);
     this._onMouseUp = this._handleMouseUp.bind(this);
+    this._onWheel = this._handleWheel.bind(this);
 
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
@@ -40,6 +43,7 @@ export class InputManager {
     this.canvas.addEventListener('mousemove', this._onMouseMove);
     this.canvas.addEventListener('mouseleave', this._onMouseLeave);
     this.canvas.addEventListener('mousedown', this._onMouseDown);
+    this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
     window.addEventListener('mouseup', this._onMouseUp);
   }
 
@@ -102,6 +106,12 @@ export class InputManager {
     this.pointer.down = false;
   }
 
+  _handleWheel(event) {
+    event.preventDefault();
+    this._updatePointerCoords(event);
+    this.pointer.wheelDelta += Math.sign(event.deltaY);
+  }
+
   isDown(code) {
     return this.keysDown.has(code);
   }
@@ -140,9 +150,38 @@ export class InputManager {
     return this.wasPressed('KeyH');
   }
 
+  /**
+   * Returns outer gimbal torque intent (-1 CCW, 0, +1 CW) via Q / E.
+   */
+  getOuterGyroAxis() {
+    const ccw = this.isDown('KeyQ');
+    const cw = this.isDown('KeyE');
+    if (ccw === cw) return 0;
+    return cw ? 1 : -1;
+  }
+
+  /**
+   * Returns inner gimbal torque intent (-1 CCW, 0, +1 CW) via Z/C or J/L.
+   */
+  getInnerGyroAxis() {
+    const ccw = this.isDown('KeyZ') || this.isDown('KeyJ');
+    const cw = this.isDown('KeyC') || this.isDown('KeyL');
+    if (ccw === cw) return 0;
+    return cw ? 1 : -1;
+  }
+
+  isPrecisionModifierDown() {
+    return this.isDown('ShiftLeft') || this.isDown('ShiftRight');
+  }
+
+  wasCycleGyroPressed() {
+    return this.wasPressed('Tab');
+  }
+
   endFrame() {
     this.keysJustPressed.clear();
     this.pointer.justClicked = false;
+    this.pointer.wheelDelta = 0;
   }
 
   destroy() {
@@ -152,6 +191,7 @@ export class InputManager {
     this.canvas.removeEventListener('mousemove', this._onMouseMove);
     this.canvas.removeEventListener('mouseleave', this._onMouseLeave);
     this.canvas.removeEventListener('mousedown', this._onMouseDown);
+    this.canvas.removeEventListener('wheel', this._onWheel);
     window.removeEventListener('mouseup', this._onMouseUp);
   }
 }

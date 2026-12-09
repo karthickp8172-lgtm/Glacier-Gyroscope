@@ -1,4 +1,5 @@
 import { GAME_CONFIG, GAME_STATES } from './config.js';
+import { RAD_TO_DEG } from './gyroscope.js';
 
 /**
  * Renders the alpine puzzle arena, atmospheric background, platforms,
@@ -56,7 +57,7 @@ export class Renderer {
     this._drawMountains(ctx);
     this._drawCrevasses(ctx, state);
     this._drawFloors(ctx, state);
-    this._drawGyroAnchors(ctx, state);
+    this._drawGyroscopes(ctx, state);
     this._drawPlatforms(ctx, state);
     this._drawGoalBeacon(ctx, state);
     this._drawPlayer(ctx, state);
@@ -231,31 +232,309 @@ export class Renderer {
     }
   }
 
-  _drawGyroAnchors(ctx, state) {
-    for (const anchor of state.level.gyroAnchors) {
+  _drawGyroscopes(ctx, state) {
+    for (let i = 0; i < state.gyroscopes.length; i += 1) {
+      const gyro = state.gyroscopes[i];
+      const isActive = i === state.activeGyroIndex;
+      const bridge = state.level.platforms.find((p) => p.id === gyro.bridgeId);
+
+      // Tether connecting gyroscope assembly to its linked crevasse bridge
+      if (bridge) {
+        const bx = bridge.x + bridge.width / 2;
+        const by = bridge.y + bridge.height / 2;
+        ctx.save();
+        ctx.strokeStyle = gyro.isAligned
+          ? 'rgba(94, 252, 232, 0.55)'
+          : 'rgba(108, 229, 255, 0.24)';
+        ctx.lineWidth = gyro.isAligned ? 2 : 1.4;
+        if (!gyro.isAligned) ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(gyro.x, gyro.y);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
-      ctx.translate(anchor.x, anchor.y);
+      ctx.translate(gyro.x, gyro.y);
 
-      // Outer gimbal placeholder ring
-      const pulse = 0.22 + 0.08 * Math.sin(state.ambientTime * 2.2);
-      ctx.strokeStyle = `rgba(124, 232, 255, ${pulse.toFixed(3)})`;
+      const rOut = gyro.radius;
+      const rIn = gyro.innerRadius;
+      const rCore = gyro.rotorRadius;
+
+      // Ambient radial aura
+      const auraGrad = ctx.createRadialGradient(0, 0, rCore * 0.4, 0, 0, rOut + 18);
+      auraGrad.addColorStop(
+        0,
+        gyro.isAligned ? 'rgba(94, 252, 232, 0.22)' : 'rgba(92, 225, 230, 0.14)'
+      );
+      auraGrad.addColorStop(1, 'rgba(92, 225, 230, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, rOut + 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Target lock shockwave feedback
+      if (gyro.lockPulse > 0) {
+        const pulseR = rOut + (1 - gyro.lockPulse) * 44;
+        ctx.strokeStyle = `rgba(94, 252, 232, ${(gyro.lockPulse * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Active selection reticle
+      if (isActive && state.mode === GAME_STATES.PLAYING) {
+        ctx.save();
+        ctx.rotate(state.ambientTime * 0.35);
+        ctx.strokeStyle = 'rgba(182, 245, 255, 0.42)';
+        ctx.lineWidth = 1.3;
+        const selR = rOut + 11;
+        for (let q = 0; q < 4; q += 1) {
+          const a = (q * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, selR, a - 0.22, a + 0.22);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Fixed mounting chassis track & target orientation brackets
+      ctx.strokeStyle = 'rgba(124, 232, 255, 0.16)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, rOut + 5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      this._drawTargetBracket(
+        ctx,
+        rOut + 5,
+        gyro.outer.targetAngle,
+        gyro.toleranceRad,
+        gyro.outer.aligned
+      );
+      this._drawTargetBracket(
+        ctx,
+        rIn + 4,
+        gyro.inner.targetAngle,
+        gyro.toleranceRad,
+        gyro.inner.aligned
+      );
+
+      // Motion rotation trails (outer & inner)
+      this._drawRingTrail(ctx, gyro.outer.trail, rOut, '108, 229, 255', 3.4);
+      this._drawRingTrail(ctx, gyro.inner.trail, rIn, '182, 245, 255', 2.8);
+
+      // Angular velocity arcs
+      this._drawVelocityArc(
+        ctx,
+        rOut + 8,
+        gyro.outer.angle,
+        gyro.outer.angularVelocity,
+        gyro.config.maxAngularVelocity,
+        'rgba(108, 229, 255, 0.85)'
+      );
+      this._drawVelocityArc(
+        ctx,
+        rIn - 6,
+        gyro.inner.angle,
+        gyro.inner.angularVelocity,
+        gyro.config.maxAngularVelocity,
+        'rgba(182, 245, 255, 0.85)'
+      );
+
+      // Outer Gimbal Ring
+      ctx.save();
+      ctx.rotate(gyro.outer.angle);
+      ctx.shadowColor = gyro.outer.aligned ? '#5efce8' : '#5ce1e6';
+      ctx.shadowBlur = gyro.isAligned ? 14 : 8;
+      ctx.strokeStyle = gyro.outer.aligned
+        ? '#5efce8'
+        : isActive
+          ? '#7ce8ff'
+          : '#49a6d1';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, rOut, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Calibration ticks on outer ring
+      ctx.strokeStyle = 'rgba(224, 248, 255, 0.45)';
+      ctx.lineWidth = 1.2;
+      for (let t = 0; t < 12; t += 1) {
+        const a = (t * Math.PI) / 6;
+        const innerTick = t % 3 === 0 ? rOut - 6 : rOut - 3.5;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * innerTick, Math.sin(a) * innerTick);
+        ctx.lineTo(Math.cos(a) * (rOut + 1), Math.sin(a) * (rOut + 1));
+        ctx.stroke();
+      }
+
+      // Outer-to-inner gimbal pivot lugs (along +/- Y in outer frame)
+      ctx.strokeStyle = 'rgba(182, 245, 255, 0.72)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -rOut + 2);
+      ctx.lineTo(0, -rIn - 2);
+      ctx.moveTo(0, rOut - 2);
+      ctx.lineTo(0, rIn + 2);
+      ctx.stroke();
+
+      // Outer orientation pointer beacon (at local +X, i.e., outer.angle)
+      ctx.fillStyle = gyro.outer.aligned ? '#5efce8' : '#ffffff';
+      ctx.beginPath();
+      ctx.arc(rOut, 0, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Inner Gimbal Ring
+      ctx.save();
+      ctx.rotate(gyro.inner.angle);
+      ctx.shadowColor = gyro.inner.aligned ? '#5efce8' : '#7ce8ff';
+      ctx.shadowBlur = gyro.isAligned ? 12 : 6;
+      ctx.strokeStyle = gyro.inner.aligned
+        ? '#5efce8'
+        : isActive
+          ? '#b6f5ff'
+          : '#5bb8de';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, rIn, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Subtle foreshortened precession ellipse inside inner gimbal
+      const tiltScale = 0.28 + 0.22 * Math.abs(Math.cos(gyro.outer.angle - gyro.inner.angle));
+      ctx.strokeStyle = gyro.precessionActive
+        ? 'rgba(124, 232, 255, 0.55)'
+        : 'rgba(168, 240, 255, 0.26)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rIn - 3, (rIn - 3) * tiltScale, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner cross-axis rotor struts
+      ctx.strokeStyle = 'rgba(168, 240, 255, 0.5)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-rIn + 2, 0);
+      ctx.lineTo(-rCore - 2, 0);
+      ctx.moveTo(rIn - 2, 0);
+      ctx.lineTo(rCore + 2, 0);
+      ctx.stroke();
+
+      // Inner orientation pointer beacon (at local +X, i.e., inner.angle)
+      ctx.fillStyle = gyro.inner.aligned ? '#5efce8' : '#7ce8ff';
+      ctx.beginPath();
+      ctx.arc(rIn, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Central Spinning Rotor / Flywheel
+      ctx.save();
+      ctx.rotate(gyro.rotorAngle);
+      ctx.fillStyle = '#0c2742';
+      ctx.strokeStyle = gyro.isAligned ? '#5efce8' : '#7ce8ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, rCore, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(182, 245, 255, 0.72)';
       ctx.lineWidth = 1.6;
-      ctx.setLineDash([6, 5]);
-      ctx.beginPath();
-      ctx.arc(0, 0, anchor.radius, 0, Math.PI * 2);
-      ctx.stroke();
+      for (let s = 0; s < 3; s += 1) {
+        const sa = (s * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(sa) * (rCore - 2), Math.sin(sa) * (rCore - 2));
+        ctx.stroke();
+      }
 
-      // Inner rotating reticle ring (visual foreshadowing for future gyroscope phase)
-      ctx.setLineDash([]);
-      ctx.rotate(state.ambientTime * 0.65);
-      ctx.strokeStyle = 'rgba(168, 240, 255, 0.34)';
-      ctx.lineWidth = 1.4;
+      ctx.fillStyle = gyro.isAligned ? '#5efce8' : '#b6f5ff';
       ctx.beginPath();
-      ctx.ellipse(0, 0, anchor.radius * 0.78, anchor.radius * 0.34, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.arc(0, 0, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Compact orientation / alignment tag above gyroscope
+      const outerErr = Math.round(gyro.outer.error * RAD_TO_DEG);
+      const innerErr = Math.round(gyro.inner.error * RAD_TO_DEG);
+      const statusText = gyro.isAligned
+        ? `${gyro.label} · LOCKED`
+        : `OUT ${outerErr >= 0 ? '+' : ''}${outerErr}°  IN ${innerErr >= 0 ? '+' : ''}${innerErr}°`;
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = gyro.isAligned
+        ? 'rgba(94, 252, 232, 0.95)'
+        : isActive
+          ? 'rgba(214, 246, 255, 0.9)'
+          : 'rgba(158, 197, 220, 0.65)';
+      ctx.fillText(statusText, 0, -rOut - 18);
 
       ctx.restore();
     }
+  }
+
+  _drawTargetBracket(ctx, radius, targetAngle, toleranceRad, aligned) {
+    ctx.save();
+    ctx.strokeStyle = aligned
+      ? 'rgba(94, 252, 232, 0.9)'
+      : 'rgba(251, 191, 36, 0.65)';
+    ctx.lineWidth = aligned ? 2.4 : 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, targetAngle - toleranceRad, targetAngle + toleranceRad);
+    ctx.stroke();
+
+    const tipR = radius + 4;
+    const baseR = radius + 9;
+    const tx = Math.cos(targetAngle) * tipR;
+    const ty = Math.sin(targetAngle) * tipR;
+    const perpX = -Math.sin(targetAngle) * 3.5;
+    const perpY = Math.cos(targetAngle) * 3.5;
+    const bx = Math.cos(targetAngle) * baseR;
+    const by = Math.sin(targetAngle) * baseR;
+
+    ctx.fillStyle = aligned ? '#5efce8' : '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(bx + perpX, by + perpY);
+    ctx.lineTo(bx - perpX, by - perpY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawRingTrail(ctx, trail, radius, rgb, pointSize) {
+    for (const sample of trail) {
+      const x = Math.cos(sample.angle) * radius;
+      const y = Math.sin(sample.angle) * radius;
+      const alpha = Math.max(0, sample.life * 0.55);
+      ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(x, y, pointSize * (0.45 + 0.55 * sample.life), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  _drawVelocityArc(ctx, radius, angle, velocity, maxVel, color) {
+    if (Math.abs(velocity) < 0.08) return;
+    const ratio = Math.min(1, Math.abs(velocity) / maxVel);
+    const span = ratio * 0.95 * Math.sign(velocity);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (span >= 0) {
+      ctx.arc(0, 0, radius, angle, angle + span);
+    } else {
+      ctx.arc(0, 0, radius, angle + span, angle);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawPlatforms(ctx, state) {

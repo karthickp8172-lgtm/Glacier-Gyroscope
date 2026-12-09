@@ -11,6 +11,9 @@ function getElements() {
     hud: document.getElementById('hud'),
     hudLevel: document.getElementById('hud-level'),
     hudObjective: document.getElementById('hud-objective'),
+    hudGyroLabel: document.getElementById('hud-gyro-label'),
+    hudGyroStatus: document.getElementById('hud-gyro-status'),
+    hudGyroAngles: document.getElementById('hud-gyro-angles'),
     hudStabilityValue: document.getElementById('hud-stability-value'),
     hudStabilityBar: document.getElementById('hud-stability-bar'),
     hudStabilityTrack: document.querySelector('.stability-track'),
@@ -53,6 +56,7 @@ function createUiController(els, state) {
   let lastMode = null;
   let lastLevelCode = null;
   let lastStabilityPct = null;
+  let lastGyroSummary = null;
   let lastControlsModal = null;
   let lastMenuControlsExpanded = null;
 
@@ -82,7 +86,7 @@ function createUiController(els, state) {
         els.btnNextLevel.textContent = hasNext ? 'Next Sector' : 'Play From Sector 01';
         els.victorySummary.textContent = hasNext
           ? `Sector ${level.code} (${level.name}) stabilized. Ready for next ridge.`
-          : 'All Phase 01 sectors cleared. Alpine navigation foundation verified.';
+          : 'All sectors cleared with dual-gimbal stabilization active.';
         els.victoryStability.textContent = `${stabilityPct}%`;
         els.victoryTime.textContent = `${currentState.elapsedTime.toFixed(1)}s`;
       }
@@ -116,6 +120,23 @@ function createUiController(els, state) {
       els.hudStabilityBar.classList.toggle('warn', stabilityPct <= 60 && stabilityPct > 30);
       els.hudStabilityBar.classList.toggle('critical', stabilityPct <= 30);
       lastStabilityPct = stabilityPct;
+    }
+
+    const activeGyro = currentState.getActiveGyroscope();
+    if (activeGyro) {
+      const tel = activeGyro.getTelemetry();
+      const fmt = (n) => `${n >= 0 ? '+' : ''}${n}°`;
+      const statusText = tel.isAligned ? 'LOCKED' : 'TRACKING';
+      const anglesText = `OUT ${fmt(tel.outerErrDeg)} · IN ${fmt(tel.innerErrDeg)}`;
+      const summary = `${activeGyro.label}|${statusText}|${anglesText}`;
+
+      if (summary !== lastGyroSummary) {
+        els.hudGyroLabel.textContent = activeGyro.label;
+        els.hudGyroStatus.textContent = statusText;
+        els.hudGyroStatus.classList.toggle('locked', tel.isAligned);
+        els.hudGyroAngles.textContent = anglesText;
+        lastGyroSummary = summary;
+      }
     }
   }
 

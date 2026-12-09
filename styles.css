@@ -143,6 +143,33 @@ body {
   min-width: clamp(140px, 15vw, 195px);
 }
 
+.hud-gyro-card {
+  min-width: clamp(150px, 16vw, 210px);
+}
+
+.gyro-badge {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--cyan-bright);
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(124, 232, 255, 0.35);
+}
+
+.gyro-badge.locked {
+  color: #03221c;
+  background: #5efce8;
+  border-color: #9bfef2;
+}
+
+.gyro-readout {
+  font-size: clamp(0.72rem, 0.95vw, 0.84rem);
+  color: var(--text-secondary);
+}
+
 .stability-header {
   display: flex;
   align-items: baseline;

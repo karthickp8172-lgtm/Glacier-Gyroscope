@@ -33,6 +33,14 @@
         </div>
 
         <div class="hud-group hud-right">
+          <div class="hud-card hud-gyro-card">
+            <div class="stability-header">
+              <span id="hud-gyro-label" class="hud-label">Gimbal 01</span>
+              <span id="hud-gyro-status" class="gyro-badge">TRACKING</span>
+            </div>
+            <span id="hud-gyro-angles" class="hud-value mono gyro-readout">OUT +0° · IN +0°</span>
+          </div>
+
           <div class="hud-card hud-stability-card">
             <div class="stability-header">
               <span class="hud-label">Stability</span>
@@ -67,13 +75,13 @@
               <ellipse cx="32" cy="32" rx="22" ry="10" transform="rotate(24 32 32)" stroke="#b8f4ff" stroke-width="1.8" />
               <circle cx="32" cy="32" r="5" fill="#7ce8ff" />
             </svg>
-            <span class="eyebrow">Phase 01 · Alpine Navigation Foundation</span>
+            <span class="eyebrow">Phase 02 · Dual-Gimbal Precession</span>
           </div>
 
           <h1 class="game-title">Glacier Gyroscope</h1>
           <p class="game-subtitle">
-            Traverse fractured ice shelves, monitor structural stability, and cross crevasse bridges
-            beneath the sweeping glacier searchlight.
+            Precess dual gimbal rings to align crevasse-bridge gyroscopes, calm glacial sway,
+            and reach the Extraction Beacon beneath the sweeping searchlight.
           </p>
 
           <div class="menu-actions">
@@ -99,12 +107,16 @@
                     <span>Jump over crevasse gaps</span>
                   </li>
                   <li>
-                    <span class="kbd-group"><kbd>Mouse</kbd></span>
-                    <span>Track pointer &amp; spotlight reticle</span>
+                    <span class="kbd-group"><kbd>Q</kbd><kbd>E</kbd> / <kbd>Z</kbd><kbd>C</kbd></span>
+                    <span>Rotate Outer / Inner gimbal rings</span>
                   </li>
                   <li>
-                    <span class="kbd-group"><kbd>P</kbd> / <kbd>Esc</kbd> &amp; <kbd>R</kbd></span>
-                    <span>Pause game / Instant restart</span>
+                    <span class="kbd-group"><kbd>Drag</kbd> / <kbd>Wheel</kbd></span>
+                    <span>Mouse-rotate rings (+ <kbd>Shift</kbd> fine)</span>
+                  </li>
+                  <li>
+                    <span class="kbd-group"><kbd>Tab</kbd> &amp; <kbd>P</kbd>/<kbd>R</kbd></span>
+                    <span>Switch node / Pause / Restart</span>
                   </li>
                 </ul>
               </div>
@@ -112,13 +124,13 @@
               <div class="controls-col">
                 <h2>Mission Brief</h2>
                 <p class="brief-copy">
-                  Guide the alpine explorer from the drop shelf to the glowing
-                  <strong>Extraction Beacon</strong> on the far ridge. Avoid falling into open
-                  crevasses and watch bridge stability during glacial tremors.
+                  Guide the alpine explorer to the glowing <strong>Extraction Beacon</strong> while
+                  aligning each gyroscope's <strong>Outer</strong> and <strong>Inner</strong> rings
+                  into the amber target brackets. Rotating the outer ring precesses the inner assembly.
                 </p>
                 <p class="brief-note">
-                  Foundation build: Core physics, collision, HUD, and arena systems active.
-                  Full gimbal precession rings unlock in upcoming phases.
+                  Phase 02 active: Dual-gimbal inertia, damping, precession coupling, rotation trails,
+                  and alignment lock feedback enabled.
                 </p>
               </div>
             </div>
@@ -197,16 +209,20 @@
               <span>Jump</span>
             </li>
             <li>
-              <span class="kbd-group"><kbd>Mouse</kbd></span>
-              <span>Aim spotlight reticle</span>
+              <span class="kbd-group"><kbd>Q</kbd><kbd>E</kbd> / <kbd>Z</kbd><kbd>C</kbd></span>
+              <span>Rotate Outer / Inner gimbal rings</span>
             </li>
             <li>
-              <span class="kbd-group"><kbd>R</kbd></span>
-              <span>Instant sector restart</span>
+              <span class="kbd-group"><kbd>Drag</kbd> / <kbd>Wheel</kbd></span>
+              <span>Mouse rotate rings (<kbd>Shift</kbd> precision)</span>
             </li>
             <li>
-              <span class="kbd-group"><kbd>P</kbd> / <kbd>Esc</kbd></span>
-              <span>Pause / Resume</span>
+              <span class="kbd-group"><kbd>Tab</kbd></span>
+              <span>Switch active gyroscope node</span>
+            </li>
+            <li>
+              <span class="kbd-group"><kbd>R</kbd> / <kbd>P</kbd></span>
+              <span>Restart sector / Pause</span>
             </li>
           </ul>
           <p class="brief-copy modal-brief">

@@ -1,4 +1,5 @@
 import { GAME_CONFIG, GAME_STATES } from './config.js';
+import { shortestAngleDiff } from './gyroscope.js';
 
 function rectsOverlap(a, b) {
   return (
@@ -103,10 +104,16 @@ export class GameEngine {
       this._updateSnow(dt);
       this._updateFrostPuffs(dt);
       this._updateSpotlight(dt);
+      if (state.mode === GAME_STATES.MENU) {
+        for (const gyro of state.gyroscopes) {
+          gyro.update(dt, {});
+        }
+      }
     }
 
     if (state.mode === GAME_STATES.PLAYING && !state.controlsModalOpen) {
       state.elapsedTime += dt;
+      this._updateGyroscopes(dt);
       this._updateTremorAndPlatforms(dt);
       this._updatePlayer(dt);
       this._updateStability(dt);
@@ -163,6 +170,89 @@ export class GameEngine {
     void dt;
   }
 
+  _updateGyroscopes(dt) {
+    const { state, input } = this;
+    const { pointer } = input;
+
+    if (input.wasCycleGyroPressed()) {
+      state.cycleActiveGyroscope();
+      state.gyroDrag.active = false;
+    }
+
+    // Select gyroscope on click & initiate angular drag
+    if (pointer.justClicked) {
+      for (let i = 0; i < state.gyroscopes.length; i += 1) {
+        if (state.gyroscopes[i].containsPoint(pointer.x, pointer.y, 26)) {
+          state.activeGyroIndex = i;
+          break;
+        }
+      }
+
+      const active = state.getActiveGyroscope();
+      if (active) {
+        const dx = pointer.x - active.x;
+        const dy = pointer.y - active.y;
+        const dist = Math.hypot(dx, dy);
+        state.gyroDrag.active = true;
+        state.gyroDrag.ring = dist <= active.innerRadius + 6 ? 'inner' : 'outer';
+        state.gyroDrag.lastAngle = Math.atan2(dy, dx);
+      }
+    }
+
+    if (!pointer.down) {
+      state.gyroDrag.active = false;
+    }
+
+    let mouseOuterDelta = 0;
+    let mouseInnerDelta = 0;
+    const activeGyro = state.getActiveGyroscope();
+
+    if (activeGyro && state.gyroDrag.active && pointer.down) {
+      const dx = pointer.x - activeGyro.x;
+      const dy = pointer.y - activeGyro.y;
+      if (Math.hypot(dx, dy) > 10) {
+        const currentAngle = Math.atan2(dy, dx);
+        const delta = shortestAngleDiff(state.gyroDrag.lastAngle, currentAngle);
+        state.gyroDrag.lastAngle = currentAngle;
+
+        if (state.gyroDrag.ring === 'inner') {
+          mouseInnerDelta += delta;
+        } else {
+          mouseOuterDelta += delta;
+        }
+      }
+    }
+
+    if (activeGyro && pointer.wheelDelta !== 0) {
+      const dist = Math.hypot(pointer.x - activeGyro.x, pointer.y - activeGyro.y);
+      const wheelStep =
+        pointer.wheelDelta * GAME_CONFIG.gyroscope.wheelSensitivity * 0.14;
+      if (dist <= activeGyro.innerRadius + 6 || input.isPrecisionModifierDown()) {
+        mouseInnerDelta += wheelStep;
+      } else {
+        mouseOuterDelta += wheelStep;
+      }
+    }
+
+    const outerAxis = input.getOuterGyroAxis();
+    const innerAxis = input.getInnerGyroAxis();
+    const precision = input.isPrecisionModifierDown();
+
+    state.gyroscopes.forEach((gyro, index) => {
+      const wasAligned = gyro.isAligned;
+      const control =
+        index === state.activeGyroIndex
+          ? { outerAxis, innerAxis, mouseOuterDelta, mouseInnerDelta, precision }
+          : {};
+
+      gyro.update(dt, control);
+
+      if (!wasAligned && gyro.isAligned) {
+        state.spawnFrostPuff(gyro.x, gyro.y, 10);
+      }
+    });
+  }
+
   _updateTremorAndPlatforms() {
     const { state } = this;
     const { tremorInterval, tremorDuration } = GAME_CONFIG.stability;
@@ -172,8 +262,14 @@ export class GameEngine {
 
     state.level.platforms.forEach((plat, idx) => {
       if (plat.kind === 'bridge') {
+        const linkedGyro = state.gyroscopes.find((g) => g.bridgeId === plat.id);
+        const calmFactor = linkedGyro
+          ? linkedGyro.isAligned
+            ? 0.15
+            : 1 - linkedGyro.alignmentScore * 0.45
+          : 1;
         const maxRad = ((plat.maxTiltDeg || 4) * Math.PI) / 180;
-        const amp = state.tremorActive ? 1.55 : 0.65;
+        const amp = (state.tremorActive ? 1.55 : 0.65) * calmFactor;
         plat.tiltRad = Math.sin(state.ambientTime * 2.1 + idx * 1.4) * maxRad * amp;
       } else {
         plat.tiltRad = 0;
@@ -280,14 +376,19 @@ export class GameEngine {
     const cfg = GAME_CONFIG.stability;
 
     let delta = 0;
+    const alignedRatio =
+      state.gyroscopes.length > 0
+        ? state.gyroscopes.filter((g) => g.isAligned).length / state.gyroscopes.length
+        : 0;
+
     if (state.player.onBridge) {
-      delta -= cfg.bridgeDrainPerSec;
+      delta -= cfg.bridgeDrainPerSec * (1 - alignedRatio * 0.75);
     } else if (state.player.onGround) {
       delta += cfg.recoveryPerSec;
     }
 
     if (state.tremorActive) {
-      delta -= cfg.tremorDrainPerSec;
+      delta -= cfg.tremorDrainPerSec * (1 - alignedRatio * 0.5);
     }
 
     state.stability = Math.max(0, Math.min(cfg.max, state.stability + delta * dt));

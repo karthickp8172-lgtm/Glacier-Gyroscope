@@ -1,4 +1,5 @@
 import { GAME_CONFIG, GAME_STATES, LEVELS } from './config.js';
+import { GyroscopeAssembly } from './gyroscope.js';
 
 /**
  * Creates ambient snow particles across the logical canvas.
@@ -67,6 +68,13 @@ export class GameState {
     this.level = null;
     this.player = null;
     this.spotlight = null;
+    this.gyroscopes = [];
+    this.activeGyroIndex = 0;
+    this.gyroDrag = {
+      active: false,
+      ring: 'outer',
+      lastAngle: 0,
+    };
 
     this.loadLevel(0);
   }
@@ -118,6 +126,27 @@ export class GameState {
       ...template.spotlight,
       angle: template.spotlight.baseAngle,
     };
+
+    this.gyroscopes = template.gyroAnchors.map(
+      (anchor) => new GyroscopeAssembly(anchor)
+    );
+    this.activeGyroIndex = 0;
+    this.gyroDrag = {
+      active: false,
+      ring: 'outer',
+      lastAngle: 0,
+    };
+  }
+
+  getActiveGyroscope() {
+    if (this.gyroscopes.length === 0) return null;
+    const safeIdx = Math.max(0, Math.min(this.activeGyroIndex, this.gyroscopes.length - 1));
+    return this.gyroscopes[safeIdx];
+  }
+
+  cycleActiveGyroscope() {
+    if (this.gyroscopes.length <= 1) return;
+    this.activeGyroIndex = (this.activeGyroIndex + 1) % this.gyroscopes.length;
   }
 
   /**
