@@ -1,4 +1,5 @@
 import { GAME_CONFIG, GAME_STATES, LEVELS } from './config.js';
+import { EnvironmentController } from './environment.js';
 import { GyroscopeAssembly } from './gyroscope.js';
 import { TiltingPlatform } from './platform.js';
 
@@ -72,6 +73,7 @@ export class GameState {
     this.spotlight = null;
     this.gyroscopes = [];
     this.tiltingPlatforms = [];
+    this.environment = null;
     this.activeGyroIndex = 0;
     this.joltState = {
       timer: GAME_CONFIG.platformPhysics.joltInterval,
@@ -129,6 +131,7 @@ export class GameState {
     this.tiltingPlatforms = this.level.platforms.filter(
       (p) => p instanceof TiltingPlatform
     );
+    this.environment = new EnvironmentController(template.environment || {});
 
     this.player = {
       x: template.spawn.x,

@@ -123,9 +123,19 @@ export class GameEngine {
 
   _updateSnow(dt) {
     const { width, height } = GAME_CONFIG.canvas;
+    const windSigned =
+      this.state.mode === GAME_STATES.PLAYING && this.state.environment
+        ? this.state.environment.wind.signedVelocity
+        : 0;
+    const windBoostX = windSigned * GAME_CONFIG.environment.windSnowBoostX;
+
     for (const flake of this.state.snow) {
-      flake.y += flake.speedY * dt;
-      flake.x += (flake.driftX + Math.sin(this.state.ambientTime * 1.3 + flake.phase) * 12) * dt;
+      flake.y += (flake.speedY + Math.abs(windSigned) * 14) * dt;
+      flake.x +=
+        (flake.driftX +
+          windBoostX +
+          Math.sin(this.state.ambientTime * 1.3 + flake.phase) * 12) *
+        dt;
 
       if (flake.y > height + 6) {
         flake.y = -6;
@@ -255,28 +265,22 @@ export class GameEngine {
 
   _updatePlatformsAndJolts(dt) {
     const { state } = this;
-    const jolt = state.joltState;
-    const levelPhys = state.level.platformPhysics || {};
-    const joltInterval =
-      levelPhys.joltInterval ?? GAME_CONFIG.platformPhysics.joltInterval;
-    const joltWarningSec =
-      levelPhys.joltWarningSec ?? GAME_CONFIG.platformPhysics.joltWarningSec;
+    const env = state.environment;
 
-    if (jolt.bannerTimer > 0) {
-      jolt.bannerTimer = Math.max(0, jolt.bannerTimer - dt);
+    env.update(dt, state.tiltingPlatforms);
+    const summary = env.getSummary();
+
+    // Sync lightweight jolt banner/tremor state
+    if (summary.joltJustStarted) {
+      state.joltState.bannerTimer = 1.35;
+    } else if (state.joltState.bannerTimer > 0) {
+      state.joltState.bannerTimer = Math.max(0, state.joltState.bannerTimer - dt);
     }
+    state.joltState.warningActive = summary.joltPhase === 'warning';
+    state.tremorActive =
+      summary.joltPhase === 'active' || summary.joltPhase === 'warning';
 
-    jolt.timer -= dt;
-    jolt.warningActive = jolt.timer <= joltWarningSec;
-    state.tremorActive = jolt.warningActive || jolt.bannerTimer > 0.9;
-
-    const triggerJolt = jolt.timer <= 0;
-    if (triggerJolt) {
-      jolt.timer = joltInterval;
-      jolt.warningActive = false;
-      jolt.bannerTimer = 1.35;
-    }
-
+    const externalTorque = env.getExternalTorque();
     const p = state.player;
     const playerCenterX = p.x + p.width * 0.5;
 
@@ -284,9 +288,15 @@ export class GameEngine {
       const linkedGyro =
         state.gyroscopes.find((g) => g.bridgeId === plat.id) || null;
 
-      if (triggerJolt) {
-        plat.applyJolt(jolt.nextDirection, 1, linkedGyro);
-        state.spawnFrostPuff(plat.getCenterX(), plat.getCenterY(), 8);
+      if (summary.joltJustStarted) {
+        plat.joltPulse = 1;
+        state.spawnFrostPuff(plat.getCenterX(), plat.getCenterY(), 9);
+      } else if (summary.windStrength > 0.35 && Math.random() < dt * 3.5) {
+        state.spawnFrostPuff(
+          plat.getCenterX() + (Math.random() - 0.5) * plat.width,
+          plat.getCenterY() - 6,
+          1
+        );
       }
 
       const playerOnPlatform = p.onBridge && p.bridgeId === plat.id;
@@ -298,12 +308,10 @@ export class GameEngine {
         playerOnPlatform,
         playerOffsetNorm,
         linkedGyro,
-        warningActive: jolt.warningActive,
+        warningActive: summary.joltPhase === 'warning',
+        externalTorque,
+        joltDirection: summary.joltDirection,
       });
-    }
-
-    if (triggerJolt) {
-      jolt.nextDirection *= -1;
     }
   }
 

@@ -63,6 +63,7 @@ export class Renderer {
     this._drawPlayer(ctx, state);
     this._drawParticles(ctx, state);
     this._drawSpotlight(ctx, state);
+    this._drawEnvironmentalFeedback(ctx, state);
     this._drawPointerReticle(ctx, state);
 
     ctx.restore();
@@ -852,6 +853,12 @@ export class Renderer {
   }
 
   _drawParticles(ctx, state) {
+    const windSigned =
+      state.mode === GAME_STATES.PLAYING && state.environment
+        ? state.environment.wind.signedVelocity
+        : 0;
+    const windStreakX = windSigned * 14;
+
     // Frost puffs from jumps & landings
     for (const puff of state.frostPuffs) {
       const alpha = Math.max(0, puff.life / puff.maxLife) * 0.7;
@@ -861,12 +868,22 @@ export class Renderer {
       ctx.fill();
     }
 
-    // Ambient falling snow
+    // Ambient & wind-driven falling snow
     for (const flake of state.snow) {
-      ctx.fillStyle = `rgba(220, 246, 255, ${flake.alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
-      ctx.fill();
+      if (Math.abs(windStreakX) > 2.5) {
+        ctx.strokeStyle = `rgba(220, 246, 255, ${(flake.alpha * 0.85).toFixed(3)})`;
+        ctx.lineWidth = flake.radius * 0.85;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(flake.x, flake.y);
+        ctx.lineTo(flake.x - windStreakX, flake.y - 3.5);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = `rgba(220, 246, 255, ${flake.alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -941,6 +958,79 @@ export class Renderer {
     ctx.stroke();
 
     ctx.restore();
+  }
+
+  _drawEnvironmentalFeedback(ctx, state) {
+    if (state.mode !== GAME_STATES.PLAYING || !state.environment) return;
+
+    const env = state.environment.getSummary();
+    const { width } = GAME_CONFIG.canvas;
+
+    // Subtle horizontal wind gust streaks across the arena
+    if (env.windStrength > 0.12) {
+      ctx.save();
+      const alpha = Math.min(0.28, env.windStrength * 0.34);
+      ctx.strokeStyle = `rgba(166, 240, 255, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+
+      const speed = env.windDirection * 240 * (0.6 + env.windStrength);
+      for (let i = 0; i < 9; i += 1) {
+        const y = 140 + i * 44;
+        const rawX = (i * 193 + state.ambientTime * speed) % (width + 180);
+        const x = rawX < -90 ? rawX + width + 180 : rawX;
+        const len = 36 + (i % 3) * 24 * env.windStrength;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + len * env.windDirection, y + 3);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Telegraph banner before and during a major seismic jolt
+    if (env.joltPhase === 'warning' || env.joltPhase === 'active') {
+      ctx.save();
+      const isWarning = env.joltPhase === 'warning';
+      const arrow = env.joltDirection < 0 ? '◀' : '▶';
+      const pulse = isWarning
+        ? 0.65 + 0.35 * Math.sin(state.ambientTime * 16)
+        : 0.9;
+      const boxW = 248;
+      const boxH = 34;
+      const bx = width * 0.5 - boxW * 0.5;
+      const by = 84;
+
+      ctx.fillStyle = isWarning
+        ? `rgba(42, 28, 10, ${(0.78 * pulse).toFixed(3)})`
+        : 'rgba(64, 18, 28, 0.86)';
+      ctx.strokeStyle = isWarning ? '#fbbf24' : '#fb7185';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, boxW, boxH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isWarning ? '#fde68a' : '#fecdd3';
+      ctx.fillText(
+        isWarning
+          ? `⚠ SEISMIC JOLT INCOMING ${arrow}`
+          : `⚡ EXTERNAL JOLT SURGE ${arrow}`,
+        width * 0.5,
+        by + 16
+      );
+
+      // Progress bar showing imminent impact or active surge decay
+      const fillRatio = isWarning ? env.joltWarningProgress : env.joltEnvelope;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(bx + 14, by + 23, boxW - 28, 4);
+      ctx.fillStyle = isWarning ? '#fbbf24' : '#fb7185';
+      ctx.fillRect(bx + 14, by + 23, (boxW - 28) * fillRatio, 4);
+
+      ctx.restore();
+    }
   }
 
   _drawPointerReticle(ctx, state) {

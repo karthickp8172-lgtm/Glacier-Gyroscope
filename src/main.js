@@ -11,6 +11,8 @@ function getElements() {
     hud: document.getElementById('hud'),
     hudLevel: document.getElementById('hud-level'),
     hudObjective: document.getElementById('hud-objective'),
+    hudEnvBadge: document.getElementById('hud-env-badge'),
+    hudEnvReadout: document.getElementById('hud-env-readout'),
     hudGyroLabel: document.getElementById('hud-gyro-label'),
     hudGyroStatus: document.getElementById('hud-gyro-status'),
     hudGyroAngles: document.getElementById('hud-gyro-angles'),
@@ -58,6 +60,7 @@ function createUiController(els, state) {
   let lastLevelCode = null;
   let lastStabilityPct = null;
   let lastStabilityTrendKey = null;
+  let lastEnvSummaryKey = null;
   let lastGyroSummary = null;
   let lastControlsModal = null;
   let lastMenuControlsExpanded = null;
@@ -169,6 +172,17 @@ function createUiController(els, state) {
         els.hudGyroStatus.classList.toggle('locked', tel.isAligned);
         els.hudGyroAngles.textContent = anglesText;
         lastGyroSummary = summary;
+      }
+    }
+
+    if (currentState.environment) {
+      const env = currentState.environment.getSummary();
+      const envKey = `${env.statusKind}|${env.statusLabel}|${env.readoutText}`;
+      if (envKey !== lastEnvSummaryKey) {
+        els.hudEnvBadge.textContent = env.statusLabel;
+        els.hudEnvBadge.className = `env-badge ${env.statusKind}`;
+        els.hudEnvReadout.textContent = env.readoutText;
+        lastEnvSummaryKey = envKey;
       }
     }
   }

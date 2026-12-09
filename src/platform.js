@@ -118,11 +118,22 @@ export class TiltingPlatform {
   /**
    * Advances platform tilt dynamics, stabilization torques, damping, and critical-limit checks.
    */
-  update(dt, { playerOnPlatform = false, playerOffsetNorm = 0, linkedGyro = null, warningActive = false } = {}) {
+  update(
+    dt,
+    {
+      playerOnPlatform = false,
+      playerOffsetNorm = 0,
+      linkedGyro = null,
+      warningActive = false,
+      externalTorque = 0,
+      joltDirection = 1,
+    } = {}
+  ) {
     if (dt <= 0) return { collapsed: false };
 
     const cfg = this.config;
     this.warningActive = warningActive;
+    this.joltDirection = joltDirection >= 0 ? 1 : -1;
 
     if (this.joltPulse > 0) {
       this.joltPulse = Math.max(0, this.joltPulse - dt * 1.6);
@@ -139,14 +150,23 @@ export class TiltingPlatform {
       ? clamp(playerOffsetNorm, -1, 1) * cfg.playerWeightTorque * (1 - alignmentFactor * 0.55)
       : 0;
 
-    // 2. Baseline hinge stiffness + Gyroscope stabilization torque (orientation + angular momentum)
+    // 2. Bounded external forces (wind gusts + non-overlapping jolts), attenuated by gyroscope shield
+    const forceShield = clamp(alignmentFactor * 0.62 + momentumFactor * 0.25, 0, 0.78);
+    const boundedExternal = clamp(
+      externalTorque,
+      -cfg.maxExternalTorque,
+      cfg.maxExternalTorque
+    );
+    const netExternalTorque = boundedExternal * (1 - forceShield);
+
+    // 3. Baseline hinge stiffness + Gyroscope stabilization torque (orientation + angular momentum)
     const structuralRestoring = -this.angle * cfg.structuralStiffness;
     const gyroRestoring =
       -this.angle *
       (alignmentFactor * cfg.gyroRestoringGain + momentumFactor * cfg.momentumRigidityGain);
     const precessionControlTorque = -outerVel * cfg.precessionTorqueGain;
 
-    // 3. Viscous damping (baseline + gyroscope angular-momentum damping)
+    // 4. Viscous damping (baseline + gyroscope angular-momentum damping)
     const totalDamping =
       cfg.baseDamping +
       alignmentFactor * cfg.gyroDampingGain +
@@ -157,13 +177,18 @@ export class TiltingPlatform {
     this.angularAcceleration =
       gravityDestabilize +
       playerWeightTorque +
+      netExternalTorque +
       structuralRestoring +
       gyroRestoring +
       precessionControlTorque +
       dampingTorque;
 
-    // Integrate velocity & apply bearing friction to eliminate micro-oscillation
-    this.angularVelocity += this.angularAcceleration * dt;
+    // Integrate velocity, clamp to safe ceiling, & apply bearing friction
+    this.angularVelocity = clamp(
+      this.angularVelocity + this.angularAcceleration * dt,
+      -cfg.maxAngularVelocity,
+      cfg.maxAngularVelocity
+    );
     if (Math.abs(this.angularAcceleration) < 0.25) {
       this.angularVelocity = approachZero(this.angularVelocity, cfg.bearingFriction * dt);
     }
