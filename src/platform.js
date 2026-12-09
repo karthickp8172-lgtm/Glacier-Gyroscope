@@ -123,7 +123,12 @@ export class TiltingPlatform {
   applyJolt(direction, strengthMultiplier = 1, linkedGyro = null) {
     const cfg = this.config;
     const { alignmentFactor, momentumFactor } = this._getGyroMetrics(linkedGyro);
-    const shield = clamp(alignmentFactor * 0.55 + momentumFactor * 0.25, 0, 0.72);
+    const shield = clamp(
+      alignmentFactor * (cfg.gyroAlignmentShield ?? 0.62) +
+        momentumFactor * (cfg.gyroMomentumShield ?? 0.25),
+      0,
+      cfg.gyroShieldMax ?? 0.78
+    );
     const effectiveImpulse = cfg.joltStrength * strengthMultiplier * (1 - shield);
 
     this.joltDirection = direction >= 0 ? 1 : -1;
@@ -169,11 +174,18 @@ export class TiltingPlatform {
     //    - Player weight offset torque when standing on the bridge
     const gravityDestabilize = Math.sin(this.angle) * cfg.gravityTorqueGain;
     const playerWeightTorque = playerOnPlatform
-      ? clamp(playerOffsetNorm, -1, 1) * cfg.playerWeightTorque * (1 - alignmentFactor * 0.55)
+      ? clamp(playerOffsetNorm, -1, 1) *
+        cfg.playerWeightTorque *
+        (1 - alignmentFactor * (cfg.playerWeightDampening ?? 0.55))
       : 0;
 
     // 2. Bounded external forces (wind gusts + non-overlapping jolts), attenuated by gyroscope shield
-    const forceShield = clamp(alignmentFactor * 0.62 + momentumFactor * 0.25, 0, 0.78);
+    const forceShield = clamp(
+      alignmentFactor * (cfg.gyroAlignmentShield ?? 0.62) +
+        momentumFactor * (cfg.gyroMomentumShield ?? 0.25),
+      0,
+      cfg.gyroShieldMax ?? 0.78
+    );
     const boundedExternal = clamp(
       externalTorque,
       -cfg.maxExternalTorque,

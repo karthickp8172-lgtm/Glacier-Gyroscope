@@ -146,6 +146,26 @@
             Campaign Progress: 0 / 3 Sectors Cleared · Total Score: 0
           </div>
 
+          <div class="difficulty-bar" aria-label="Difficulty Selection">
+            <div class="difficulty-header">
+              <span class="difficulty-label">Difficulty</span>
+              <span id="difficulty-desc" class="difficulty-desc">
+                Balanced alpine hazards, dual-lane coordination, and fair recovery.
+              </span>
+            </div>
+            <div id="difficulty-select-row" class="difficulty-pills">
+              <button id="btn-diff-relaxed" class="diff-pill" type="button" data-difficulty="relaxed">
+                Expedition
+              </button>
+              <button id="btn-diff-standard" class="diff-pill active" type="button" data-difficulty="standard">
+                Standard
+              </button>
+              <button id="btn-diff-alpine" class="diff-pill" type="button" data-difficulty="alpine">
+                Alpine Pro
+              </button>
+            </div>
+          </div>
+
           <div id="level-select-row" class="level-select-row" aria-label="Sector Selection">
             <button id="btn-level-0" class="level-pill unlocked" type="button">
               <span class="level-pill-code">LEVEL 01 · TUTORIAL</span>
@@ -270,6 +290,9 @@
           <h2 class="overlay-title">Traversal Failed</h2>
           <p id="failure-reason" class="overlay-desc">
             Lost footing in a glacial crevasse.
+          </p>
+          <p id="failure-tip" class="failure-tip">
+            Stabilize the ice bridge into the green SAFE zone before stepping onto it.
           </p>
           <div class="overlay-actions">
             <button id="btn-failure-restart" class="btn btn-primary" type="button">Instant Restart</button>

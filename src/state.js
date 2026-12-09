@@ -1,4 +1,4 @@
-import { GAME_CONFIG, GAME_STATES, LEVELS } from './config.js';
+import { DIFFICULTY_PRESETS, GAME_CONFIG, GAME_STATES, LEVELS } from './config.js';
 import { EnvironmentController } from './environment.js';
 import { GyroscopeAssembly } from './gyroscope.js';
 import { TiltingPlatform } from './platform.js';
@@ -43,6 +43,27 @@ function createStars(count) {
 
 const PROGRESS_STORAGE_KEY = 'glacier_gyroscope_unlocked_level';
 const CAMPAIGN_STORAGE_KEY = 'glacier_gyroscope_campaign_v1';
+const DIFFICULTY_STORAGE_KEY = 'glacier_gyroscope_difficulty_v1';
+
+function loadSavedDifficulty() {
+  try {
+    const saved = window.localStorage?.getItem(DIFFICULTY_STORAGE_KEY);
+    if (saved && DIFFICULTY_PRESETS[saved]) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+  return 'standard';
+}
+
+function saveDifficulty(difficultyId) {
+  try {
+    window.localStorage?.setItem(DIFFICULTY_STORAGE_KEY, difficultyId);
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
 
 function loadCampaignProgress() {
   let unlockedLevel = 1;
@@ -98,6 +119,7 @@ export class GameState {
     const saved = loadCampaignProgress();
     this.mode = GAME_STATES.MENU;
     this.levelIndex = 0;
+    this.difficulty = loadSavedDifficulty();
     this.unlockedLevel = saved.unlockedLevel;
     this.completedLevels = saved.completedLevels;
     this.lastVictoryScore = 0;
@@ -109,6 +131,7 @@ export class GameState {
     this.tremorTimer = 0;
     this.tremorActive = false;
     this.failureReason = '';
+    this.failureTip = '';
     this.controlsModalOpen = false;
     this.audioModalOpen = false;
     this.menuControlsExpanded = true;
@@ -180,11 +203,34 @@ export class GameState {
     this.tremorTimer = 0;
     this.tremorActive = false;
     this.failureReason = '';
+    this.failureTip = '';
     this.frostPuffs = [];
     this.debrisParticles = [];
 
-    const joltInterval =
-      template.platformPhysics?.joltInterval ?? GAME_CONFIG.platformPhysics.joltInterval;
+    const diff = this.getDifficultyPreset();
+    const basePlatPhys = {
+      ...GAME_CONFIG.platformPhysics,
+      ...(template.platformPhysics || {}),
+    };
+    const tunedPlatPhys = {
+      ...basePlatPhys,
+      maxCriticalHoldSec: Number(
+        (basePlatPhys.maxCriticalHoldSec * diff.criticalHoldMultiplier).toFixed(2)
+      ),
+      joltStrength: Number(
+        (basePlatPhys.joltStrength * diff.joltMultiplier).toFixed(2)
+      ),
+      gyroShieldMax: Math.max(
+        0.55,
+        Math.min(0.88, basePlatPhys.gyroShieldMax + diff.gyroShieldBonus)
+      ),
+      gyroAlignmentShield: Math.max(
+        0.42,
+        Math.min(0.75, basePlatPhys.gyroAlignmentShield + diff.gyroShieldBonus)
+      ),
+    };
+
+    const joltInterval = tunedPlatPhys.joltInterval;
     this.joltState = {
       timer: joltInterval,
       warningActive: false,
@@ -194,11 +240,12 @@ export class GameState {
 
     this.level = {
       ...template,
+      platformPhysics: tunedPlatPhys,
       floors: template.floors.map((f) => ({ ...f })),
       crevasses: template.crevasses.map((c) => ({ ...c })),
       platforms: template.platforms.map((p) =>
         p.kind === 'bridge'
-          ? new TiltingPlatform(p, template.platformPhysics)
+          ? new TiltingPlatform(p, tunedPlatPhys)
           : { ...p, baseY: p.y, tiltRad: 0 }
       ),
       gyroAnchors: template.gyroAnchors.map((g) => ({ ...g })),
@@ -227,8 +274,22 @@ export class GameState {
     if (this.tiltingPlatforms.length > 0) {
       this.stability = this.tiltingPlatforms[0].stability;
     }
+    const baseEnv = {
+      ...GAME_CONFIG.environment,
+      ...(template.environment || {}),
+    };
+    const tunedEnv = {
+      ...baseEnv,
+      joltStrengthMin: Number((baseEnv.joltStrengthMin * diff.joltMultiplier).toFixed(2)),
+      joltStrengthMax: Number((baseEnv.joltStrengthMax * diff.joltMultiplier).toFixed(2)),
+      windStrengthMin: Number((baseEnv.windStrengthMin * diff.windMultiplier).toFixed(2)),
+      windStrengthMax: Number((baseEnv.windStrengthMax * diff.windMultiplier).toFixed(2)),
+      corniceTorqueStrength: Number(
+        (baseEnv.corniceTorqueStrength * diff.corniceMultiplier).toFixed(2)
+      ),
+    };
     this.environment = new EnvironmentController(
-      template.environment || {},
+      tunedEnv,
       template.cornices || []
     );
     this.lastVictoryScore = 0;
@@ -269,7 +330,18 @@ export class GameState {
       landPulse: 0,
     };
 
-    this.spotlight = new SpotlightSystem(template.spotlight || {}, this.player);
+    const baseSpot = {
+      ...GAME_CONFIG.spotlight,
+      ...(template.spotlight || {}),
+    };
+    const tunedSpot = {
+      ...baseSpot,
+      darknessAlpha: Math.max(
+        0.52,
+        Math.min(0.88, baseSpot.darknessAlpha + diff.spotlightDarknessDelta)
+      ),
+    };
+    this.spotlight = new SpotlightSystem(tunedSpot, this.player);
 
     this.gyroscopes = template.gyroAnchors.map(
       (anchor) => new GyroscopeAssembly(anchor)
@@ -280,6 +352,19 @@ export class GameState {
       ring: 'outer',
       lastAngle: 0,
     };
+  }
+
+  getDifficultyPreset() {
+    return DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.standard;
+  }
+
+  setDifficulty(difficultyId) {
+    if (!DIFFICULTY_PRESETS[difficultyId]) return;
+    this.difficulty = difficultyId;
+    saveDifficulty(difficultyId);
+    if (this.mode === GAME_STATES.MENU) {
+      this.loadLevel(this.levelIndex);
+    }
   }
 
   getActiveGyroscope() {

@@ -1,5 +1,5 @@
 import { AudioSystem } from './audio.js';
-import { GAME_STATES, LEVELS } from './config.js';
+import { DIFFICULTY_PRESETS, GAME_STATES, LEVELS } from './config.js';
 import { GameEngine } from './game.js';
 import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
@@ -32,6 +32,12 @@ function getElements() {
 
     menuOverlay: document.getElementById('menu-overlay'),
     campaignSummary: document.getElementById('campaign-summary'),
+    difficultyDesc: document.getElementById('difficulty-desc'),
+    difficultyButtons: [
+      document.getElementById('btn-diff-relaxed'),
+      document.getElementById('btn-diff-standard'),
+      document.getElementById('btn-diff-alpine'),
+    ],
     controlsPanel: document.getElementById('controls-panel'),
     btnStart: document.getElementById('btn-start'),
     btnReplayTutorial: document.getElementById('btn-replay-tutorial'),
@@ -72,6 +78,7 @@ function getElements() {
 
     failureOverlay: document.getElementById('failure-overlay'),
     failureReason: document.getElementById('failure-reason'),
+    failureTip: document.getElementById('failure-tip'),
     btnFailureRestart: document.getElementById('btn-failure-restart'),
     btnFailureMenu: document.getElementById('btn-failure-menu'),
 
@@ -107,6 +114,7 @@ function createUiController(els, state, audio) {
   let lastGyroSummary = null;
   let lastTutorialKey = null;
   let lastCampaignKey = null;
+  let lastDifficultyKey = null;
   let lastAudioKey = null;
   let lastControlsModal = null;
   let lastAudioModal = null;
@@ -186,6 +194,9 @@ function createUiController(els, state, audio) {
       if (mode === GAME_STATES.FAILURE) {
         els.failureReason.textContent =
           currentState.failureReason || 'Traversal failed.';
+        els.failureTip.textContent =
+          currentState.failureTip ||
+          'Align both gimbal rings with Q/E and Z/C to stabilize bridges before crossing.';
       }
 
       lastMode = mode;
@@ -395,7 +406,19 @@ function createUiController(els, state, audio) {
     if (campaignKey !== lastCampaignKey) {
       els.campaignSummary.textContent = `Campaign Progress: ${campaign.clearedCount} / ${campaign.totalLevels} Sectors Cleared · Total Score: ${campaign.totalScore}`;
 
-      els.levelButtons.forEach((btn, idx) => {
+      els.difficultyButtons.forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      unlockAndClick();
+      const diffId = btn.dataset.difficulty;
+      if (diffId && DIFFICULTY_PRESETS[diffId]) {
+        state.setDifficulty(diffId);
+      }
+      btn.blur();
+    });
+  });
+
+  els.levelButtons.forEach((btn, idx) => {
         if (!btn) return;
         const lvl = LEVELS[idx];
         const unlocked = currentState.isLevelUnlocked(idx);
@@ -424,6 +447,18 @@ function createUiController(els, state, audio) {
         }
       });
       lastCampaignKey = campaignKey;
+    }
+
+    const diffPreset = currentState.getDifficultyPreset();
+    if (diffPreset.id !== lastDifficultyKey) {
+      els.difficultyDesc.textContent = diffPreset.description;
+      els.difficultyButtons.forEach((btn) => {
+        if (!btn) return;
+        const active = btn.dataset.difficulty === diffPreset.id;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+      lastDifficultyKey = diffPreset.id;
     }
 
     const aud = audio.getSettings();
@@ -465,6 +500,18 @@ function createUiController(els, state, audio) {
     unlockAndClick();
     state.audioModalOpen = true;
     els.btnMenuAudio.blur();
+  });
+
+  els.difficultyButtons.forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      unlockAndClick();
+      const diffId = btn.dataset.difficulty;
+      if (diffId && DIFFICULTY_PRESETS[diffId]) {
+        state.setDifficulty(diffId);
+      }
+      btn.blur();
+    });
   });
 
   els.levelButtons.forEach((btn, idx) => {

@@ -695,6 +695,7 @@ body {
 .btn:focus-visible,
 .icon-btn:focus-visible,
 .level-pill:focus-visible,
+.diff-pill:focus-visible,
 .tutorial-btn:focus-visible,
 input[type='range']:focus-visible {
   outline: 2px solid var(--cyan-bright);
@@ -1064,6 +1065,84 @@ kbd {
 .icon-btn.muted {
   color: var(--danger);
   border-color: rgba(251, 113, 133, 0.45);
+}
+
+/* Difficulty Selector & Tactical Failure Tip */
+.difficulty-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(145, 226, 255, 0.16);
+  background: rgba(7, 20, 35, 0.62);
+}
+
+.difficulty-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.difficulty-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.difficulty-desc {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.difficulty-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.diff-pill {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(145, 226, 255, 0.2);
+  background: rgba(12, 32, 54, 0.65);
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.diff-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.diff-pill.active {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(108, 229, 255, 0.18));
+  border-color: var(--cyan-bright);
+  color: var(--cyan-bright);
+  box-shadow: 0 0 14px rgba(108, 229, 255, 0.22);
+}
+
+.failure-tip {
+  margin: -6px 0 18px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(124, 232, 255, 0.26);
+  background: rgba(11, 30, 50, 0.72);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--cyan-bright);
+  text-align: left;
 }
 
 @media (max-width: 960px) {

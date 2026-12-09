@@ -328,7 +328,10 @@ export class EnvironmentController {
     const windTorque = this.wind.signedVelocity * this.config.windTorqueGain;
     const joltTorque =
       this.jolt.phase === 'active'
-        ? this.jolt.direction * this.jolt.strength * this.jolt.envelope * 2.2
+        ? this.jolt.direction *
+          this.jolt.strength *
+          this.jolt.envelope *
+          (this.config.joltTorqueMultiplier ?? 2.0)
         : 0;
 
     let corniceTorque = 0;
@@ -339,7 +342,7 @@ export class EnvironmentController {
           cor.direction *
           this.config.corniceTorqueStrength *
           this.corniceHazard.envelope *
-          1.35;
+          (this.config.corniceTorqueMultiplier ?? 1.25);
       }
     }
 

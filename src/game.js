@@ -442,7 +442,12 @@ export class GameEngine {
 
       const prevZone = plat.zone;
       const prevSafe = plat.isSafeToCross;
-      const externalTorque = env.getExternalTorque(plat.id);
+      const activeGyro = state.getActiveGyroscope();
+      const isEngaged = playerOnPlatform || activeGyro?.bridgeId === plat.id;
+      const rawExternalTorque = env.getExternalTorque(plat.id);
+      const externalTorque = isEngaged
+        ? rawExternalTorque
+        : rawExternalTorque * (plat.config.distantHazardScale ?? 0.5);
       plat.update(dt, {
         playerOnPlatform,
         playerOffsetNorm,
@@ -681,7 +686,11 @@ export class GameEngine {
     }
 
     // Detect lost-footing state (steeply tilted bridge OR falling below rim into crevasse)
-    const fallingIntoCrevasse = !p.onGround && p.vy > 140 && p.y > 515;
+    const overCrevasse = state.level.crevasses.some(
+      (c) => playerCenterX >= c.x && playerCenterX <= c.x + c.width
+    );
+    const fallingIntoCrevasse =
+      !p.onGround && !p.onBridge && overCrevasse && p.vy > 150 && p.y + p.height > 405;
     const unstableBridgeFooting = Boolean(activeBridge && activeBridge.zone !== 'safe');
     p.losingFooting = fallingIntoCrevasse || unstableBridgeFooting;
     if (p.losingFooting && Math.random() < dt * 12) {
@@ -803,6 +812,10 @@ export class GameEngine {
       }
       state.stability = 0;
       state.failureReason = reason;
+      state.failureTip =
+        state.tiltingPlatforms.length > 1
+          ? 'Stabilize each bridge to SAFE before stepping onto it, and watch for sloped ice drift near crevasse rims.'
+          : 'Bring the ice bridge into the green SAFE zone before crossing, and jump cleanly over the crevasse rim.';
       state.setMode(GAME_STATES.FAILURE);
       this.audio?.playFailure();
       return;
@@ -820,6 +833,10 @@ export class GameEngine {
       }
       state.stability = 0;
       state.failureReason = reason;
+      state.failureTip =
+        state.tiltingPlatforms.length > 1
+          ? 'Press Tab to swap between G1 and G2 gyroscopes, and align both rings (Q/E + Z/C) to dampen heavy jolts and snow shears.'
+          : 'Rotate both Outer (Q/E) and Inner (Z/C) gimbal rings toward the target markers to counter external jolts before the hold limit expires.';
       state.setMode(GAME_STATES.FAILURE);
       this.audio?.playFailure();
     }
