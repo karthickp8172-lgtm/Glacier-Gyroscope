@@ -201,6 +201,7 @@ export class GameEngine {
       state.elapsedTime += dt;
       this._updateGyroscopes(dt);
       this._updatePlatformsAndJolts(dt);
+      this._updateBreakaways(dt);
       this._updatePlayer(dt);
       this._updateCheckpoints(dt);
       this._updateSpotlight(dt);
@@ -535,7 +536,9 @@ export class GameEngine {
     const phys = GAME_CONFIG.physics;
     const staticSolids = [
       ...state.level.floors,
-      ...state.level.platforms.filter((plat) => plat.kind !== 'bridge'),
+      ...state.level.platforms.filter(
+        (plat) => plat.kind !== 'bridge' && plat.breakState !== 'fallen'
+      ),
     ];
 
     const wasOnGround = p.onGround;
@@ -753,7 +756,18 @@ export class GameEngine {
     const bridgeUnder = state.tiltingPlatforms.find(
       (pl) => playerCenterX >= pl.x && playerCenterX <= pl.x + pl.width
     );
-    const crevasseRimY = bridgeUnder ? bridgeUnder.y + 24 : 540;
+    const solidUnder = state.level.platforms.find(
+      (pl) =>
+        pl.kind !== 'bridge' &&
+        pl.breakState !== 'fallen' &&
+        playerCenterX >= pl.x &&
+        playerCenterX <= pl.x + pl.width
+    );
+    const crevasseRimY = bridgeUnder
+      ? bridgeUnder.y + 24
+      : solidUnder
+        ? solidUnder.y + 24
+        : 540;
     const fallingIntoCrevasse =
       !p.onGround &&
       !p.onBridge &&
@@ -764,6 +778,63 @@ export class GameEngine {
     p.losingFooting = fallingIntoCrevasse || unstableBridgeFooting;
     if (p.losingFooting && Math.random() < dt * 12) {
       state.spawnFrostPuff(p.x + p.width * 0.5, p.y + p.height - 4, 1);
+    }
+  }
+
+  _updateBreakaways(dt) {
+    const { state } = this;
+    const p = state.player;
+    const footProbe = {
+      x: p.x + 2,
+      y: p.y + p.height - 2,
+      width: Math.max(4, p.width - 4),
+      height: 6,
+    };
+
+    for (const plat of state.level.platforms) {
+      if (plat.kind !== 'breakaway') continue;
+
+      if (plat.breakState === 'intact') {
+        if (p.onGround && rectsOverlap(footProbe, plat)) {
+          plat.breakState = 'cracking';
+          plat.breakTimer = plat.crackDelay ?? 0.8;
+          state.spawnFrostPuff(plat.x + plat.width * 0.5, plat.y, 5);
+          this.audio?.playCorniceWarning();
+        }
+      } else if (plat.breakState === 'cracking') {
+        plat.breakTimer -= dt;
+        if (Math.random() < dt * 10) {
+          state.spawnFrostPuff(
+            plat.x + Math.random() * plat.width,
+            plat.y + plat.height,
+            1
+          );
+        }
+        if (plat.breakTimer <= 0) {
+          plat.breakState = 'fallen';
+          plat.breakTimer = plat.respawnDelay ?? 3.0;
+          this.audio?.playCorniceShear();
+          state.spawnCorniceDebris(
+            {
+              x: plat.x + plat.width * 0.5,
+              y: plat.y,
+              width: plat.width * 0.5,
+              height: plat.height,
+              side: 'left',
+            },
+            10,
+            720,
+            false
+          );
+        }
+      } else if (plat.breakState === 'fallen') {
+        plat.breakTimer -= dt;
+        if (plat.breakTimer <= 0) {
+          plat.breakState = 'intact';
+          plat.breakTimer = 0;
+          state.spawnFrostPuff(plat.x + plat.width * 0.5, plat.y + plat.height * 0.5, 6);
+        }
+      }
     }
   }
 

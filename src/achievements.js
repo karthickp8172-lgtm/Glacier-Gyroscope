@@ -5,6 +5,11 @@ const ACHIEVEMENTS_STORAGE_KEY = 'glacier_gyroscope_achievements_v1';
 const TARGET_TIME_BY_LEVEL = Object.freeze({
   1: 32.0,
   2: 55.0,
+  3: 52.0,
+  4: 58.0,
+  5: 62.0,
+  6: 68.0,
+  7: 78.0,
 });
 
 function loadAchievementStorage() {
@@ -142,6 +147,9 @@ export class AchievementSystem {
     }
     if (allGyrosAligned) {
       tryUnlock('perfect_alignment');
+    }
+    if (levelId === 7) {
+      tryUnlock('summit_master');
     }
 
     return newlyUnlocked;

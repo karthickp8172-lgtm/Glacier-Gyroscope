@@ -782,25 +782,60 @@ export class Renderer {
     const { theme } = GAME_CONFIG;
 
     for (const plat of state.level.platforms) {
+      const isBreakaway = plat.kind === 'breakaway';
+      if (isBreakaway && plat.breakState === 'fallen') {
+        // Ghost reforming outline while breakaway slab regenerates
+        ctx.save();
+        ctx.strokeStyle = 'rgba(124, 232, 255, 0.24)';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(plat.x + 1, plat.y + 1, plat.width - 2, plat.height - 2);
+        ctx.restore();
+        continue;
+      }
+
       const cx = plat.x + plat.width / 2;
       const cy = plat.y + plat.height / 2;
       const isBridge = plat.kind === 'bridge';
+      const isCracking = isBreakaway && plat.breakState === 'cracking';
 
       // Draw underside tilt limit gauge & jolt feedback before rotated deck
       if (isBridge && typeof plat.getTiltDegrees === 'function') {
         this._drawBridgeGauge(ctx, state, plat, cx, cy);
       }
 
+      const shakeScale =
+        typeof state.getShakeScale === 'function' ? state.getShakeScale() : 1;
+      const crackVib = isCracking && shakeScale > 0 ? (Math.random() - 0.5) * 2.4 * shakeScale : 0;
+
       ctx.save();
-      ctx.translate(cx, cy);
+      ctx.translate(cx + crackVib, cy + (isCracking ? 1.5 : 0));
       ctx.rotate(plat.angle ?? plat.tiltRad ?? 0);
 
       const hw = plat.width / 2;
       const hh = plat.height / 2;
 
-      let topColor = isBridge ? theme.platformBridgeTop : theme.platformIceTop;
-      let borderColor = isBridge ? 'rgba(124, 232, 255, 0.78)' : 'rgba(198, 244, 255, 0.6)';
-      let bodyColor = isBridge ? theme.platformBridgeBody : '#184467';
+      let topColor = isBridge
+        ? theme.platformBridgeTop
+        : isCracking
+          ? '#fbbf24'
+          : isBreakaway
+            ? '#9eeeff'
+            : theme.platformIceTop;
+      let borderColor = isBridge
+        ? 'rgba(124, 232, 255, 0.78)'
+        : isCracking
+          ? '#fb7185'
+          : isBreakaway
+            ? 'rgba(124, 232, 255, 0.85)'
+            : 'rgba(198, 244, 255, 0.6)';
+      let bodyColor = isBridge
+        ? theme.platformBridgeBody
+        : isCracking
+          ? '#4a2420'
+          : isBreakaway
+            ? '#1e5078'
+            : '#184467';
 
       if (isBridge) {
         if (plat.zone === 'critical') {
@@ -877,6 +912,20 @@ export class Renderer {
       ctx.fillStyle = 'rgba(240, 253, 255, 0.55)';
       ctx.fillRect(-hw + 4, -hh + 1, plat.width - 8, 1.6);
       ctx.restore();
+
+      // Fracture lines across cracking breakaway slab
+      if (isCracking) {
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.92)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-hw * 0.45, -hh + 2);
+        ctx.lineTo(-hw * 0.2, 2);
+        ctx.lineTo(-hw * 0.3, hh - 1);
+        ctx.moveTo(hw * 0.25, -hh + 2);
+        ctx.lineTo(hw * 0.12, 1);
+        ctx.lineTo(hw * 0.34, hh - 1);
+        ctx.stroke();
+      }
 
       // Border
       ctx.strokeStyle = borderColor;

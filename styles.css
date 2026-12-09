@@ -892,9 +892,9 @@ kbd {
 /* Level Selection Pills on Title Screen */
 .level-select-row {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-  margin-bottom: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
 }
 
 .level-pill {
@@ -902,7 +902,7 @@ kbd {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 9px 12px;
+  padding: 7px 10px;
   border-radius: 10px;
   border: 1px solid var(--border-frost);
   background: rgba(9, 25, 43, 0.72);
@@ -1503,6 +1503,10 @@ kbd {
   .tutorial-panel {
     width: min(310px, calc(100% - 16px));
     padding: 9px 11px;
+  }
+
+  .level-select-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

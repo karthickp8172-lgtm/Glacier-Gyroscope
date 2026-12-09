@@ -150,6 +150,11 @@ function loadCampaignProgress() {
         }
       }
     }
+
+    // Migrate returning Phase 20 players who completed Level 2 so Level 3 is unlocked seamlessly
+    if (completedLevels['2']?.completions > 0 && unlockedLevel < 3 && LEVELS.length >= 3) {
+      unlockedLevel = 3;
+    }
   } catch {
     // Ignore storage errors in restricted environments
   }
@@ -328,7 +333,17 @@ export class GameState {
       platforms: template.platforms.map((p) =>
         p.kind === 'bridge'
           ? new TiltingPlatform(p, tunedPlatPhys)
-          : { ...p, baseY: p.y, tiltRad: 0 }
+          : p.kind === 'breakaway'
+            ? {
+                ...p,
+                baseY: p.y,
+                tiltRad: 0,
+                breakState: 'intact',
+                breakTimer: 0,
+                crackDelay: p.crackDelay ?? 0.8,
+                respawnDelay: p.respawnDelay ?? 3.0,
+              }
+            : { ...p, baseY: p.y, tiltRad: 0 }
       ),
       gyroAnchors: template.gyroAnchors.map((g) => ({ ...g })),
       checkpoints: (template.checkpoints || []).map((c) => ({
@@ -696,12 +711,24 @@ export class GameState {
         { label: 'Exit', done: this.mode === GAME_STATES.VICTORY },
       ];
     } else {
+      const milestones = [];
+      plats.forEach((pl, idx) => {
+        milestones.push({
+          x: pl.x,
+          label: pl.laneLabel || `Span 0${idx + 1}`,
+          done: Boolean(pl.crossed || p.x >= pl.x + pl.width),
+        });
+      });
+      this.checkpoints.forEach((cp, idx) => {
+        milestones.push({
+          x: cp.x,
+          label: `CP 0${idx + 1}`,
+          done: Boolean(cp.activated),
+        });
+      });
+      milestones.sort((a, b) => a.x - b.x);
       raw = [
-        { label: 'Ascent CP', done: Boolean(this.checkpoints[0]?.activated || p.x >= 560) },
-        {
-          label: 'Apex Gimbal',
-          done: Boolean(gyros[0]?.isAligned || plats[0]?.crossed),
-        },
+        ...milestones.map(({ label, done }) => ({ label, done })),
         { label: 'Beacon', done: this.mode === GAME_STATES.VICTORY },
       ];
     }
@@ -853,6 +880,12 @@ export class GameState {
     }
 
     this.environment?.reset();
+    for (const plat of this.level.platforms) {
+      if (plat.kind === 'breakaway') {
+        plat.breakState = 'intact';
+        plat.breakTimer = 0;
+      }
+    }
     this.debrisParticles = [];
     this.tremorActive = false;
     this.joltState.warningActive = false;

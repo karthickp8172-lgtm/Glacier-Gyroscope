@@ -48,6 +48,11 @@ function getElements() {
     levelButtons: [
       document.getElementById('btn-level-0'),
       document.getElementById('btn-level-1'),
+      document.getElementById('btn-level-2'),
+      document.getElementById('btn-level-3'),
+      document.getElementById('btn-level-4'),
+      document.getElementById('btn-level-5'),
+      document.getElementById('btn-level-6'),
     ],
 
     tutorialPanel: document.getElementById('tutorial-panel'),
@@ -241,9 +246,10 @@ function createUiController(els, state, audio) {
           ? `Next: Level ${LEVELS[currentState.levelIndex + 1].code}`
           : 'Replay Campaign (Level 01)';
         els.btnVictoryRestart.textContent = `Replay Level ${level.code}`;
+        const nextLvlInfo = hasNext ? LEVELS[currentState.levelIndex + 1] : null;
         els.victorySummary.textContent = isCampaignFinal
-          ? 'Congratulations! You stabilized both alpine gyroscope sectors and mastered the dual-lane chasm.'
-          : `Level ${level.code} (${level.name}) complete. Level 02 is now unlocked!`;
+          ? 'Congratulations! You conquered all 7 alpine expedition sectors from the tutorial shelf to The Frozen Summit.'
+          : `Level ${level.code} (${level.name}) complete.${nextLvlInfo ? ` Level ${nextLvlInfo.code}: ${nextLvlInfo.name} awaits!` : ''}`;
         els.victoryScore.textContent = String(currentState.lastVictoryScore);
         els.victoryStability.textContent = `${stabilityPct}%`;
         els.victoryTime.textContent = `${currentState.elapsedTime.toFixed(1)}s`;
@@ -536,11 +542,14 @@ function createUiController(els, state, audio) {
           ? ` · Mastery: +${achSummary.totalRewardPoints} pts (${achSummary.rank})`
           : '';
       els.campaignSummary.textContent = `Campaign Progress: ${campaign.clearedCount} / ${campaign.totalLevels} Sectors Cleared · Total Score: ${campaign.totalScore}${masterySuffix}`;
+      const nextCode = String(
+        Math.min(campaign.unlockedLevel, LEVELS.length)
+      ).padStart(2, '0');
       els.btnStart.textContent =
         campaign.clearedCount >= campaign.totalLevels
           ? 'Play Campaign'
           : campaign.unlockedLevel > 1
-            ? 'Continue (Level 02)'
+            ? `Continue (Level ${nextCode})`
             : 'Start Game';
 
       els.levelButtons.forEach((btn, idx) => {

@@ -6,14 +6,19 @@ A 2D atmospheric HTML5 Canvas puzzle-platformer built with vanilla JavaScript an
 
 ## Key Features
 
-- **Two-Level Campaign Progression**:
+- **Seven-Level Campaign Progression**:
   - **Level 01 — Gyroscope Fundamentals**: Interactive 5-step tutorial introducing gimbal precession, safe tilt locking, stability limits, spotlight visibility, and checkpoint recovery.
-  - **Level 02 — Dual-Lane Crevasse Challenge**: Dual-lane abyss requiring independent stabilization of two gyroscope nodes (`Tab` / `1` / `2` or click), directional wind gusts, cracking snow cornices, and a player-mounted rotating spotlight.
+  - **Level 02 — Dual-Lane Crevasse Challenge**: Dual-lane abyss requiring independent stabilization of two gyroscope nodes (`Tab` / `1` / `2` or click), wind gusts, shearing cornices, and a player-mounted rotating spotlight.
+  - **Level 03 — Shattered Ice Bridge**: Narrow glacial footholds paired with progressive breakaway ice sections (`cracking -> fallen -> regenerating`) and a central gimbal bridge.
+  - **Level 04 — Blizzard Observatory**: Intense gale winds and reduced ambient visibility under a tight rotating spotlight cone.
+  - **Level 05 — The Shearing Cornice**: Multi-rim overhanging snow cornices delivering frequent directional torque surges with clear warning telegraphs.
+  - **Level 06 — Twin Gyroscope Gauntlet**: Three staggered ascending bridges governed by three independent gyroscope nodes (`Tab` or `1` / `2` / `3`).
+  - **Level 07 — The Frozen Summit**: Final ascent combining breakaway ledges, twin high-altitude gimbal bridges, blizzard winds, and four active shearing cornices.
 - **Dual-Gimbal Physics & Precession**: Rotate outer and inner rings independently with smooth angular inertia, viscous damping, gyroscopic precession coupling, alignment target brackets, and velocity trails.
 - **Dynamic Environmental Hazards**: Telegraph warnings before seismic jolts and snow-cornice shearing events, paired with wind gusts and debris particle bursts.
 - **Checkpoints & Recovery Transitions**: Activate mid-level ice anchors to restore player position and bridge/gyroscope state smoothly without restarting from scratch.
 - **Three Difficulty Presets**: *Expedition*, *Standard*, and *Alpine Pro* persisted automatically via `localStorage`.
-- **Achievements & Mastery Rewards**: Six unlockable milestones with queued toast notifications, mastery reward points, explorer ranks, and a dedicated Achievements menu.
+- **Achievements & Mastery Rewards**: Seven unlockable milestones with queued toast notifications, mastery reward points, explorer ranks, and a dedicated Achievements menu.
 - **Procedural Web Audio Soundscape**: Synthesized alpine wind, snowfall, mechanical gimbal hum, hazard warnings, footsteps, chimes, and master/SFX volume + mute controls.
 - **Accessibility & Responsive Design**: `16:9` responsive Canvas scaling for desktop, tablet, and mobile viewports, touch-drag support, configurable gimbal sensitivity (`50%`–`180%`), screen-shake intensity (`Off` / `Reduced` / `Full`), Reduced Motion mode (honors `prefers-reduced-motion`), high-contrast HUD tokens, and full keyboard menu navigation.
 
@@ -30,7 +35,7 @@ A 2D atmospheric HTML5 Canvas puzzle-platformer built with vanilla JavaScript an
 - **Rotate Inner Gimbal Ring**: `Z` / `C` (or `J` / `L`)
 - **Mouse / Touch**: Click or touch-drag directly on a gimbal ring (`Mouse Wheel` also rotates hovered/active rings)
 - **Precision Mode**: Hold `Shift` while rotating for fine alignment
-- **Switch Active Gyroscope (Level 02)**: `Tab`, `1` / `2`, or click directly on a gyroscope assembly
+- **Switch Active Gyroscope**: `Tab`, `1` / `2` / `3`, or click directly on a gyroscope assembly
 
 ### System & Accessibility Shortcuts
 - **Pause / Close Modal**: `P` or `Esc`
@@ -46,7 +51,7 @@ A 2D atmospheric HTML5 Canvas puzzle-platformer built with vanilla JavaScript an
 1. **Stabilize the Bridge**: Align both the outer and inner gimbal ring markers into their target brackets (`SYNC 100%` / `LOCKED`). Once aligned and level within safe tilt limits, the ice bridge unlocks (`SAFE`).
 2. **Counter Hazards**: Watch HUD and arena warnings for incoming **Seismic Jolts** and **Cornice Shears**. Keeping gimbal rings aligned absorbs external torque and prevents critical collapse.
 3. **Cross & Activate Checkpoints**: Traverse safely onto checkpoints (`CP SAVED`) and climb toward the glowing cyan **Extraction Beacon**—even when the rotating spotlight leaves distant shelves in shadow, follow off-cone telemetry pings and the directional beacon arrow.
-4. **Mastery & Replay**: Unlock Level 02 by clearing Level 01, aim for zero-fall clears, high stability (`>= 80%`), and fast target times to earn all achievements and climb the Mastery Ranks.
+4. **Mastery & Replay**: Unlock Levels 02–07 sequentially by clearing each prior sector, aim for zero-fall clears, high stability (`>= 80%`), and fast target times to earn all achievements and climb the Mastery Ranks.
 
 ---
 
@@ -85,7 +90,7 @@ Glacier Gyroscope/
 ├── README.md               # Game guide and local run instructions
 └── src/
     ├── main.js             # Bootstrap, DOM bindings, UI sync, and resize/focus handling
-    ├── config.js           # Game constants, presets, achievements, and Levels 01–02
+    ├── config.js           # Game constants, presets, achievements, and Levels 01–07
     ├── state.js            # Centralized GameState, save persistence, and checkpoints
     ├── game.js             # RequestAnimationFrame loop, physics, collisions, win/lose
     ├── renderer.js         # Layered Canvas2D scene, spotlight masking, FX, and transitions
