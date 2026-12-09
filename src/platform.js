@@ -94,18 +94,15 @@ export class TiltingPlatform {
   }
 
   /**
-   * Computes normalized alignment + angular momentum stabilization factor (0..1).
+   * Computes normalized dual-ring coordination + angular momentum stabilization factor (0..1).
    */
   _getGyroMetrics(linkedGyro) {
     if (!linkedGyro) {
       return { alignmentFactor: 0, momentumFactor: 0, outerVel: 0 };
     }
 
-    const avgErrRad =
-      (Math.abs(linkedGyro.outer.error) + Math.abs(linkedGyro.inner.error)) * 0.5;
-    const falloffRad = 75 * DEG_TO_RAD;
-    const rawAlign = clamp(1 - avgErrRad / falloffRad, 0, 1);
-    const alignmentFactor = linkedGyro.isAligned ? 1 : Math.pow(rawAlign, 1.45);
+    const coord = linkedGyro.coordinationScore ?? linkedGyro.alignmentScore ?? 0;
+    const alignmentFactor = linkedGyro.isAligned ? 1 : Math.pow(coord, 1.2);
 
     const totalSpin =
       Math.abs(linkedGyro.outer.angularVelocity) +
@@ -116,7 +113,7 @@ export class TiltingPlatform {
     return {
       alignmentFactor,
       momentumFactor,
-      outerVel: linkedGyro.outer.angularVelocity,
+      outerVel: linkedGyro.outer.angularVelocity + linkedGyro.inner.angularVelocity * 0.45,
     };
   }
 

@@ -48,8 +48,10 @@ export class GyroscopeAssembly {
     this.outer = {
       angle: normalizeAngle((definition.initialOuterDeg ?? -35) * DEG_TO_RAD),
       angularVelocity: 0,
+      angularAcceleration: 0,
       targetAngle: normalizeAngle((definition.targetOuterDeg ?? 0) * DEG_TO_RAD),
       error: 0,
+      score: 0,
       aligned: false,
       trail: [],
     };
@@ -57,8 +59,10 @@ export class GyroscopeAssembly {
     this.inner = {
       angle: normalizeAngle((definition.initialInnerDeg ?? 25) * DEG_TO_RAD),
       angularVelocity: 0,
+      angularAcceleration: 0,
       targetAngle: normalizeAngle((definition.targetInnerDeg ?? 0) * DEG_TO_RAD),
       error: 0,
+      score: 0,
       aligned: false,
       trail: [],
     };
@@ -67,6 +71,8 @@ export class GyroscopeAssembly {
     this.rotorSpeed = cfg.rotorBaseSpeed;
     this.isAligned = false;
     this.alignmentScore = 0;
+    this.coordinationScore = 0;
+    this.hoveredRing = null;
     this.lockPulse = 0;
     this.precessionActive = false;
     this._trailAccumulator = 0;
@@ -99,25 +105,33 @@ export class GyroscopeAssembly {
     );
 
     // 1. Direct player torque (keyboard) + responsive angular impulse (mouse drag/wheel)
-    let outerAccel = outerAxis * cfg.outerTorqueAccel * scale;
-    let innerAccel = innerAxis * cfg.innerTorqueAccel * scale;
+    let outerTorque = outerAxis * cfg.outerTorqueAccel * scale;
+    let innerTorque = innerAxis * cfg.innerTorqueAccel * scale;
 
     if (mouseOuterDelta !== 0) {
-      this.outer.angularVelocity += mouseOuterDelta * cfg.mouseDragSensitivity * scale;
+      this.outer.angularVelocity +=
+        (mouseOuterDelta * cfg.mouseDragSensitivity * scale) / cfg.outerInertia;
     }
     if (mouseInnerDelta !== 0) {
-      this.inner.angularVelocity += mouseInnerDelta * cfg.mouseDragSensitivity * scale;
+      this.inner.angularVelocity +=
+        (mouseInnerDelta * cfg.mouseDragSensitivity * scale) / cfg.innerInertia;
     }
 
     // 2. Precession coupling: rotating outer ring precesses the inner assembly;
     //    rotating inner ring imparts a subtle gyroscopic reaction onto outer ring.
     const precessionTorque =
-      this.outer.angularVelocity * cfg.precessionCoupling * (0.75 + 0.25 * Math.cos(this.inner.angle));
-    const reactionTorque =
-      -this.inner.angularVelocity * cfg.reactionCoupling;
+      this.outer.angularVelocity *
+      cfg.precessionCoupling *
+      (0.75 + 0.25 * Math.cos(this.inner.angle));
+    const reactionTorque = -this.inner.angularVelocity * cfg.reactionCoupling;
 
-    innerAccel += precessionTorque * cfg.innerTorqueAccel * 0.48;
-    outerAccel += reactionTorque * cfg.outerTorqueAccel * 0.35;
+    innerTorque += precessionTorque * cfg.innerTorqueAccel * 0.44;
+    outerTorque += reactionTorque * cfg.outerTorqueAccel * 0.32;
+
+    const outerAccel = outerTorque / cfg.outerInertia;
+    const innerAccel = innerTorque / cfg.innerInertia;
+    this.outer.angularAcceleration = outerAccel;
+    this.inner.angularAcceleration = innerAccel;
 
     this.precessionActive =
       Math.abs(this.outer.angularVelocity) > 0.22 ||
@@ -229,13 +243,32 @@ export class GyroscopeAssembly {
     this.inner.aligned = Math.abs(this.inner.error) <= this.toleranceRad;
     this.isAligned = this.outer.aligned && this.inner.aligned;
 
-    const outerScore = clamp(1 - Math.abs(this.outer.error) / Math.PI, 0, 1);
-    const innerScore = clamp(1 - Math.abs(this.inner.error) / Math.PI, 0, 1);
-    this.alignmentScore = (outerScore + innerScore) * 0.5;
+    const falloffRad = (this.config.coordinationFalloffDeg || 75) * DEG_TO_RAD;
+    this.outer.score = this.outer.aligned
+      ? 1
+      : clamp(1 - Math.abs(this.outer.error) / falloffRad, 0, 1);
+    this.inner.score = this.inner.aligned
+      ? 1
+      : clamp(1 - Math.abs(this.inner.error) / falloffRad, 0, 1);
+
+    const meanScore = (this.outer.score + this.inner.score) * 0.5;
+    const synergyScore = Math.sqrt(this.outer.score * this.inner.score);
+    this.coordinationScore = this.isAligned ? 1 : 0.25 * meanScore + 0.75 * synergyScore;
+    this.alignmentScore = this.coordinationScore;
 
     if (allowPulse && !prevAligned && this.isAligned) {
       this.lockPulse = 1;
     }
+  }
+
+  /**
+   * Returns 'inner', 'outer', or null for mouse hit-testing on gimbal rings.
+   */
+  hitTestRing(px, py) {
+    const dist = Math.hypot(px - this.x, py - this.y);
+    if (dist <= this.innerRadius + 7) return 'inner';
+    if (dist <= this.radius + 18) return 'outer';
+    return null;
   }
 
   /**
@@ -256,6 +289,9 @@ export class GyroscopeAssembly {
       innerDeg: Math.round(this.inner.angle * RAD_TO_DEG),
       outerErrDeg: Math.round(this.outer.error * RAD_TO_DEG),
       innerErrDeg: Math.round(this.inner.error * RAD_TO_DEG),
+      outerScore: this.outer.score,
+      innerScore: this.inner.score,
+      coordinationPct: Math.round(this.coordinationScore * 100),
       outerVel: this.outer.angularVelocity,
       innerVel: this.inner.angularVelocity,
       outerAligned: this.outer.aligned,

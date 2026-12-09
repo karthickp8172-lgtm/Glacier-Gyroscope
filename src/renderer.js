@@ -345,6 +345,41 @@ export class Renderer {
         gyro.inner.aligned
       );
 
+      // Misalignment error arcs guiding each ring toward its target bracket
+      if (!gyro.outer.aligned) {
+        this._drawMisalignmentArc(
+          ctx,
+          rOut + 5,
+          gyro.outer.angle,
+          gyro.outer.error
+        );
+      }
+      if (!gyro.inner.aligned) {
+        this._drawMisalignmentArc(
+          ctx,
+          rIn + 4,
+          gyro.inner.angle,
+          gyro.inner.error
+        );
+      }
+
+      // Hover / active-drag ring feedback
+      const grabbedRing =
+        isActive && state.gyroDrag.active ? state.gyroDrag.ring : gyro.hoveredRing;
+      if (grabbedRing === 'outer' && state.mode === GAME_STATES.PLAYING) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = 7.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, rOut, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (grabbedRing === 'inner' && state.mode === GAME_STATES.PLAYING) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, rIn, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       // Motion rotation trails (outer & inner)
       this._drawRingTrail(ctx, gyro.outer.trail, rOut, '108, 229, 255', 3.4);
       this._drawRingTrail(ctx, gyro.inner.trail, rIn, '182, 245, 255', 2.8);
@@ -482,12 +517,35 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
 
-      // Compact orientation / alignment tag above gyroscope
+      // Combined dual-ring coordination sync ring around the central rotor
+      const syncRatio = Math.max(0, Math.min(1, gyro.coordinationScore || 0));
+      if (syncRatio > 0.02) {
+        ctx.save();
+        ctx.strokeStyle = gyro.isAligned
+          ? 'rgba(94, 252, 232, 0.92)'
+          : syncRatio >= 0.65
+            ? 'rgba(124, 232, 255, 0.78)'
+            : 'rgba(251, 191, 36, 0.7)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(
+          0,
+          0,
+          rCore + 5,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * syncRatio
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Compact orientation / coordination tag above gyroscope
       const outerErr = Math.round(gyro.outer.error * RAD_TO_DEG);
       const innerErr = Math.round(gyro.inner.error * RAD_TO_DEG);
+      const syncPct = Math.round(syncRatio * 100);
       const statusText = gyro.isAligned
         ? `${gyro.label} · LOCKED`
-        : `OUT ${outerErr >= 0 ? '+' : ''}${outerErr}°  IN ${innerErr >= 0 ? '+' : ''}${innerErr}°`;
+        : `SYNC ${syncPct}% · OUT ${outerErr >= 0 ? '+' : ''}${outerErr}° IN ${innerErr >= 0 ? '+' : ''}${innerErr}°`;
       ctx.font = '600 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = gyro.isAligned
@@ -527,6 +585,26 @@ export class Renderer {
     ctx.lineTo(bx - perpX, by - perpY);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  }
+
+  _drawMisalignmentArc(ctx, radius, currentAngle, errorRad) {
+    if (Math.abs(errorRad) < 0.04) return;
+    ctx.save();
+    ctx.strokeStyle =
+      Math.abs(errorRad) > 0.75
+        ? 'rgba(251, 113, 133, 0.55)'
+        : 'rgba(251, 191, 36, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    if (errorRad >= 0) {
+      ctx.arc(0, 0, radius, currentAngle, currentAngle + errorRad);
+    } else {
+      ctx.arc(0, 0, radius, currentAngle + errorRad, currentAngle);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   }
 

@@ -16,7 +16,9 @@ function getElements() {
     hudEnvReadout: document.getElementById('hud-env-readout'),
     hudGyroLabel: document.getElementById('hud-gyro-label'),
     hudGyroStatus: document.getElementById('hud-gyro-status'),
-    hudGyroAngles: document.getElementById('hud-gyro-angles'),
+    hudGyroOuter: document.getElementById('hud-gyro-outer'),
+    hudGyroInner: document.getElementById('hud-gyro-inner'),
+    hudGyroSyncBar: document.getElementById('hud-gyro-sync-bar'),
     hudStabilityTrend: document.getElementById('hud-stability-trend'),
     hudStabilityValue: document.getElementById('hud-stability-value'),
     hudStabilityBar: document.getElementById('hud-stability-bar'),
@@ -229,15 +231,24 @@ function createUiController(els, state) {
     if (activeGyro) {
       const tel = activeGyro.getTelemetry();
       const fmt = (n) => `${n >= 0 ? '+' : ''}${n}°`;
-      const statusText = tel.isAligned ? 'LOCKED' : 'TRACKING';
-      const anglesText = `OUT ${fmt(tel.outerErrDeg)} · IN ${fmt(tel.innerErrDeg)}`;
-      const summary = `${activeGyro.label}|${statusText}|${anglesText}`;
+      const statusText = tel.isAligned ? 'LOCKED' : `SYNC ${tel.coordinationPct}%`;
+      const outerText = `OUT ${fmt(tel.outerErrDeg)}`;
+      const innerText = `IN ${fmt(tel.innerErrDeg)}`;
+      const summary = `${activeGyro.label}|${statusText}|${outerText}|${innerText}|${tel.outerAligned}|${tel.innerAligned}|${tel.coordinationPct}`;
 
       if (summary !== lastGyroSummary) {
         els.hudGyroLabel.textContent = activeGyro.label;
         els.hudGyroStatus.textContent = statusText;
         els.hudGyroStatus.classList.toggle('locked', tel.isAligned);
-        els.hudGyroAngles.textContent = anglesText;
+
+        els.hudGyroOuter.textContent = outerText;
+        els.hudGyroOuter.classList.toggle('aligned', tel.outerAligned);
+
+        els.hudGyroInner.textContent = innerText;
+        els.hudGyroInner.classList.toggle('aligned', tel.innerAligned);
+
+        els.hudGyroSyncBar.style.width = `${tel.coordinationPct}%`;
+        els.hudGyroSyncBar.classList.toggle('locked', tel.isAligned);
         lastGyroSummary = summary;
       }
     }

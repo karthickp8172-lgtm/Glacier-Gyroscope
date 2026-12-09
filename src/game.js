@@ -195,7 +195,12 @@ export class GameEngine {
       state.gyroDrag.active = false;
     }
 
-    // Select gyroscope on click & initiate angular drag
+    // Update hover ring detection for visual mouse feedback
+    state.gyroscopes.forEach((gyro) => {
+      gyro.hoveredRing = pointer.active ? gyro.hitTestRing(pointer.x, pointer.y) : null;
+    });
+
+    // Select gyroscope on click & initiate angular drag (inner vs outer ring)
     if (pointer.justClicked) {
       for (let i = 0; i < state.gyroscopes.length; i += 1) {
         if (state.gyroscopes[i].containsPoint(pointer.x, pointer.y, 26)) {
@@ -208,9 +213,10 @@ export class GameEngine {
       if (active) {
         const dx = pointer.x - active.x;
         const dy = pointer.y - active.y;
-        const dist = Math.hypot(dx, dy);
+        const hit = active.hitTestRing(pointer.x, pointer.y);
         state.gyroDrag.active = true;
-        state.gyroDrag.ring = dist <= active.innerRadius + 6 ? 'inner' : 'outer';
+        state.gyroDrag.ring =
+          hit === 'inner' || input.isPrecisionModifierDown() ? 'inner' : 'outer';
         state.gyroDrag.lastAngle = Math.atan2(dy, dx);
       }
     }
@@ -240,10 +246,10 @@ export class GameEngine {
     }
 
     if (activeGyro && pointer.wheelDelta !== 0) {
-      const dist = Math.hypot(pointer.x - activeGyro.x, pointer.y - activeGyro.y);
+      const hit = activeGyro.hitTestRing(pointer.x, pointer.y);
       const wheelStep =
         pointer.wheelDelta * GAME_CONFIG.gyroscope.wheelSensitivity * 0.14;
-      if (dist <= activeGyro.innerRadius + 6 || input.isPrecisionModifierDown()) {
+      if (hit === 'inner' || input.isPrecisionModifierDown()) {
         mouseInnerDelta += wheelStep;
       } else {
         mouseOuterDelta += wheelStep;
