@@ -20,9 +20,11 @@ function getElements() {
     hudStabilityTrend: document.getElementById('hud-stability-trend'),
     hudStabilityValue: document.getElementById('hud-stability-value'),
     hudStabilityBar: document.getElementById('hud-stability-bar'),
+    hudLanesStrip: document.getElementById('hud-lanes-strip'),
     hudStabilityTrack: document.querySelector('.stability-track'),
 
     menuOverlay: document.getElementById('menu-overlay'),
+    campaignSummary: document.getElementById('campaign-summary'),
     controlsPanel: document.getElementById('controls-panel'),
     btnStart: document.getElementById('btn-start'),
     btnReplayTutorial: document.getElementById('btn-replay-tutorial'),
@@ -51,6 +53,7 @@ function getElements() {
     victoryOverlay: document.getElementById('victory-overlay'),
     victorySummary: document.getElementById('victory-summary'),
     victoryUnlockBanner: document.getElementById('victory-unlock-banner'),
+    victoryCampaign: document.getElementById('victory-campaign'),
     victoryScore: document.getElementById('victory-score'),
     victoryStability: document.getElementById('victory-stability'),
     victoryTime: document.getElementById('victory-time'),
@@ -76,12 +79,13 @@ function createUiController(els, state) {
   let lastMode = null;
   let lastLevelCode = null;
   let lastStabilityPct = null;
+  let lastLanesKey = null;
   let lastStabilityTrendKey = null;
   let lastEnvSummaryKey = null;
   let lastVisibilityKey = null;
   let lastGyroSummary = null;
   let lastTutorialKey = null;
-  let lastUnlockedLevel = null;
+  let lastCampaignKey = null;
   let lastControlsModal = null;
   let lastMenuControlsExpanded = null;
 
@@ -108,15 +112,20 @@ function createUiController(els, state) {
 
       if (mode === GAME_STATES.VICTORY) {
         const hasNext = currentState.hasNextLevel();
+        const campaign = currentState.getCampaignSummary();
         els.btnNextLevel.textContent = hasNext
           ? `Next: Level ${LEVELS[currentState.levelIndex + 1].code}`
           : 'Replay From Level 01';
-        els.victorySummary.textContent = hasNext
-          ? `Level ${level.code} (${level.name}) complete.`
-          : 'All sectors cleared with dual-gimbal stabilization active.';
+        els.victorySummary.textContent =
+          level.id === 2
+            ? 'Level 02 complete! Both alpine bridge lanes stabilized and crossed.'
+            : hasNext
+              ? `Level ${level.code} (${level.name}) complete.`
+              : 'All campaign sectors cleared with dual-gimbal stabilization active.';
         els.victoryScore.textContent = String(currentState.lastVictoryScore);
         els.victoryStability.textContent = `${stabilityPct}%`;
         els.victoryTime.textContent = `${currentState.elapsedTime.toFixed(1)}s`;
+        els.victoryCampaign.textContent = `Campaign: ${campaign.clearedCount} / ${campaign.totalLevels} Cleared · Total Score: ${campaign.totalScore}`;
 
         if (currentState.newlyUnlockedLevel) {
           const nextLvl = LEVELS[currentState.newlyUnlockedLevel - 1];
@@ -156,6 +165,33 @@ function createUiController(els, state) {
       els.hudStabilityBar.classList.toggle('warn', stabilityPct <= 60 && stabilityPct > 30);
       els.hudStabilityBar.classList.toggle('critical', stabilityPct <= 30);
       lastStabilityPct = stabilityPct;
+    }
+
+    if (currentState.tiltingPlatforms.length > 1) {
+      const lanesKey = currentState.tiltingPlatforms
+        .map((plat, i) => `L${i + 1}:${Math.round(plat.stability)}:${plat.zone}:${plat.crossed ? 1 : 0}`)
+        .join('|');
+      if (lanesKey !== lastLanesKey) {
+        els.hudLanesStrip.classList.remove('hidden');
+        els.hudLanesStrip.innerHTML = '';
+        currentState.tiltingPlatforms.forEach((plat, i) => {
+          const chip = document.createElement('span');
+          const zoneCls =
+            plat.zone === 'critical'
+              ? ' critical'
+              : plat.zone === 'warning'
+                ? ' warn'
+                : '';
+          chip.className = `lane-chip${zoneCls}`;
+          chip.textContent = `L${i + 1} ${Math.round(plat.stability)}%${plat.crossed ? ' ✓' : ''}`;
+          els.hudLanesStrip.appendChild(chip);
+        });
+        lastLanesKey = lanesKey;
+      }
+    } else if (lastLanesKey !== 'single') {
+      els.hudLanesStrip.classList.add('hidden');
+      els.hudLanesStrip.innerHTML = '';
+      lastLanesKey = 'single';
     }
 
     const hasCriticalBridge = currentState.tiltingPlatforms.some(
@@ -254,24 +290,40 @@ function createUiController(els, state) {
       lastTutorialKey = tutKey;
     }
 
-    if (currentState.unlockedLevel !== lastUnlockedLevel) {
+    const campaign = currentState.getCampaignSummary();
+    const campaignKey = `${campaign.unlockedLevel}|${campaign.clearedCount}|${campaign.totalScore}|${JSON.stringify(currentState.completedLevels)}`;
+    if (campaignKey !== lastCampaignKey) {
+      els.campaignSummary.textContent = `Campaign Progress: ${campaign.clearedCount} / ${campaign.totalLevels} Sectors Cleared · Total Score: ${campaign.totalScore}`;
+
       els.levelButtons.forEach((btn, idx) => {
         if (!btn) return;
         const lvl = LEVELS[idx];
         const unlocked = currentState.isLevelUnlocked(idx);
+        const rec = currentState.getLevelRecord(lvl.id);
         btn.disabled = !unlocked;
         btn.classList.toggle('unlocked', unlocked);
         btn.classList.toggle('locked', !unlocked);
+
         const codeSpan = btn.querySelector('.level-pill-code');
+        const metaSpan = btn.querySelector('.level-pill-meta');
         if (codeSpan) {
-          codeSpan.textContent = unlocked
-            ? lvl.isTutorial
-              ? `LEVEL ${lvl.code} · TUTORIAL`
-              : `LEVEL ${lvl.code}`
-            : `LEVEL ${lvl.code} · LOCKED`;
+          codeSpan.textContent = !unlocked
+            ? `LEVEL ${lvl.code} · LOCKED`
+            : rec
+              ? `LEVEL ${lvl.code} · CLEARED`
+              : lvl.isTutorial
+                ? `LEVEL ${lvl.code} · TUTORIAL`
+                : `LEVEL ${lvl.code} · READY`;
+        }
+        if (metaSpan) {
+          metaSpan.textContent = !unlocked
+            ? `Clear Level 0${lvl.id - 1} to unlock`
+            : rec
+              ? `Best ${rec.bestScore} · ${rec.bestTime}s`
+              : 'Available';
         }
       });
-      lastUnlockedLevel = currentState.unlockedLevel;
+      lastCampaignKey = campaignKey;
     }
   }
 

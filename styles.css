@@ -285,6 +285,36 @@ body {
   background: linear-gradient(90deg, #e11d48, #fb7185);
 }
 
+.lanes-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.lane-chip {
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(124, 232, 255, 0.28);
+  color: var(--cyan-bright);
+  background: rgba(12, 34, 58, 0.72);
+}
+
+.lane-chip.warn {
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.lane-chip.critical {
+  color: #fecdd3;
+  border-color: rgba(251, 113, 133, 0.75);
+  background: rgba(76, 24, 42, 0.75);
+}
+
 .hud-actions {
   pointer-events: auto;
   display: flex;
@@ -600,7 +630,7 @@ kbd {
 }
 
 .unlock-banner {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   padding: 8px 12px;
   border-radius: 10px;
   background: rgba(94, 252, 232, 0.14);
@@ -609,6 +639,30 @@ kbd {
   font-family: var(--font-display);
   font-size: 0.85rem;
   font-weight: 600;
+}
+
+.victory-campaign {
+  margin: 0 0 14px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.campaign-summary {
+  margin-bottom: 12px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: rgba(8, 24, 42, 0.75);
+  border: 1px solid rgba(124, 232, 255, 0.22);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--cyan-bright);
+}
+
+.level-pill-meta {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--text-muted);
 }
 
 /* Level Selection Pills on Title Screen */

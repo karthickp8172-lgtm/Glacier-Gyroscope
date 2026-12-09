@@ -189,6 +189,12 @@ export class GameEngine {
       state.gyroDrag.active = false;
     }
 
+    const directIdx = input.getDirectGyroSelection();
+    if (directIdx >= 0 && directIdx < state.gyroscopes.length) {
+      state.activeGyroIndex = directIdx;
+      state.gyroDrag.active = false;
+    }
+
     // Select gyroscope on click & initiate angular drag
     if (pointer.justClicked) {
       for (let i = 0; i < state.gyroscopes.length; i += 1) {
@@ -389,9 +395,14 @@ export class GameEngine {
       }
     }
 
-    // Safety barrier before an unstabilized tutorial bridge
+    // Safety barrier before an unstabilized bridge (aligned to preceding ledge)
     for (const bridge of state.tiltingPlatforms) {
-      if (bridge.requireStabilizedToCross && !bridge.isSafeToCross) {
+      if (
+        bridge.requireStabilizedToCross &&
+        !bridge.isSafeToCross &&
+        p.y + p.height > bridge.y - 68 &&
+        p.y < bridge.y + 24
+      ) {
         const barrierX = bridge.x - 14;
         if (p.x + p.width > barrierX && p.x < bridge.x + bridge.width) {
           p.x = barrierX - p.width;
@@ -438,6 +449,7 @@ export class GameEngine {
           p.onGround = true;
           p.onBridge = true;
           p.bridgeId = bridge.id;
+          bridge.crossed = true;
         }
       }
     }

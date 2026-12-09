@@ -61,6 +61,7 @@
             <div class="stability-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
               <div id="hud-stability-bar" class="stability-fill"></div>
             </div>
+            <div id="hud-lanes-strip" class="lanes-strip hidden"></div>
           </div>
 
           <div class="hud-actions">
@@ -100,13 +101,13 @@
               <ellipse cx="32" cy="32" rx="22" ry="10" transform="rotate(24 32 32)" stroke="#b8f4ff" stroke-width="1.8" />
               <circle cx="32" cy="32" r="5" fill="#7ce8ff" />
             </svg>
-            <span class="eyebrow">Phase 06 · Level 1 — Gyroscope Fundamentals</span>
+            <span class="eyebrow">Phase 08 · Level 2 — Dual-Lane Crevasse Challenge</span>
           </div>
 
           <h1 class="game-title">Glacier Gyroscope</h1>
           <p class="game-subtitle">
-            Master dual-gimbal precession in the Level 1 tutorial chamber, stabilize tilting
-            ice bridges against external jolts, and unlock deeper alpine sectors.
+            Master gimbal precession in Level 1, then conquer Level 2's dual-lane alpine chasm
+            with two independent gyroscopes, stronger jolts, and a rotating spotlight cone.
           </p>
 
           <div class="menu-actions">
@@ -121,18 +122,25 @@
             </button>
           </div>
 
+          <div id="campaign-summary" class="campaign-summary">
+            Campaign Progress: 0 / 3 Sectors Cleared · Total Score: 0
+          </div>
+
           <div id="level-select-row" class="level-select-row" aria-label="Sector Selection">
             <button id="btn-level-0" class="level-pill unlocked" type="button">
-              <span class="level-pill-code">LEVEL 01</span>
+              <span class="level-pill-code">LEVEL 01 · TUTORIAL</span>
               <span class="level-pill-name">Gyroscope Fundamentals</span>
+              <span class="level-pill-meta">Available</span>
             </button>
             <button id="btn-level-1" class="level-pill locked" type="button" disabled>
               <span class="level-pill-code">LEVEL 02 · LOCKED</span>
-              <span class="level-pill-name">Twin Crevasse Span</span>
+              <span class="level-pill-name">Dual-Lane Crevasse Challenge</span>
+              <span class="level-pill-meta">Clear Level 01 to unlock</span>
             </button>
             <button id="btn-level-2" class="level-pill locked" type="button" disabled>
               <span class="level-pill-code">LEVEL 03 · LOCKED</span>
               <span class="level-pill-name">Glacial Spire Crossing</span>
+              <span class="level-pill-meta">Clear Level 02 to unlock</span>
             </button>
           </div>
 
@@ -158,8 +166,8 @@
                     <span>Mouse-rotate rings (+ <kbd>Shift</kbd> fine)</span>
                   </li>
                   <li>
-                    <span class="kbd-group"><kbd>Tab</kbd> &amp; <kbd>P</kbd>/<kbd>R</kbd></span>
-                    <span>Switch node / Pause / Restart</span>
+                    <span class="kbd-group"><kbd>Tab</kbd> / <kbd>1</kbd><kbd>2</kbd> &amp; <kbd>P</kbd>/<kbd>R</kbd></span>
+                    <span>Switch lane node / Pause / Restart</span>
                   </li>
                 </ul>
               </div>
@@ -206,8 +214,11 @@
             You crossed the glacier shelf safely.
           </p>
           <div id="victory-unlock-banner" class="unlock-banner hidden">
-            Level 2 Unlocked: Twin Crevasse Span
+            Level 2 Unlocked: Dual-Lane Crevasse Challenge
           </div>
+          <p id="victory-campaign" class="victory-campaign mono">
+            Campaign: 0 / 3 Cleared · Total Score: 0
+          </p>
           <div class="stats-row stats-row-3">
             <div class="stat-box">
               <span class="stat-label">Score</span>

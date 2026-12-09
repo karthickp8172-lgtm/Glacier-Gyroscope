@@ -178,6 +178,13 @@ export class InputManager {
     return this.wasPressed('Tab');
   }
 
+  getDirectGyroSelection() {
+    if (this.wasPressed('Digit1')) return 0;
+    if (this.wasPressed('Digit2')) return 1;
+    if (this.wasPressed('Digit3')) return 2;
+    return -1;
+  }
+
   endFrame() {
     this.keysJustPressed.clear();
     this.pointer.justClicked = false;

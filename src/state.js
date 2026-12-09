@@ -42,23 +42,49 @@ function createStars(count) {
 }
 
 const PROGRESS_STORAGE_KEY = 'glacier_gyroscope_unlocked_level';
+const CAMPAIGN_STORAGE_KEY = 'glacier_gyroscope_campaign_v1';
 
-function loadUnlockedLevel() {
+function loadCampaignProgress() {
+  let unlockedLevel = 1;
+  let completedLevels = {};
+
   try {
-    const raw = window.localStorage?.getItem(PROGRESS_STORAGE_KEY);
-    const parsed = Number.parseInt(raw || '1', 10);
-    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= LEVELS.length) {
-      return parsed;
+    const legacyRaw = window.localStorage?.getItem(PROGRESS_STORAGE_KEY);
+    const legacyNum = Number.parseInt(legacyRaw || '1', 10);
+    if (Number.isFinite(legacyNum) && legacyNum >= 1 && legacyNum <= LEVELS.length) {
+      unlockedLevel = legacyNum;
+    }
+
+    const raw = window.localStorage?.getItem(CAMPAIGN_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        const savedUnlocked = Number.parseInt(String(parsed.unlockedLevel || '1'), 10);
+        if (Number.isFinite(savedUnlocked)) {
+          unlockedLevel = Math.max(
+            unlockedLevel,
+            Math.min(LEVELS.length, Math.max(1, savedUnlocked))
+          );
+        }
+        if (parsed.completedLevels && typeof parsed.completedLevels === 'object') {
+          completedLevels = parsed.completedLevels;
+        }
+      }
     }
   } catch {
     // Ignore storage errors in restricted environments
   }
-  return 1;
+
+  return { unlockedLevel, completedLevels };
 }
 
-function saveUnlockedLevel(levelNum) {
+function saveCampaignProgress(unlockedLevel, completedLevels) {
   try {
-    window.localStorage?.setItem(PROGRESS_STORAGE_KEY, String(levelNum));
+    window.localStorage?.setItem(PROGRESS_STORAGE_KEY, String(unlockedLevel));
+    window.localStorage?.setItem(
+      CAMPAIGN_STORAGE_KEY,
+      JSON.stringify({ unlockedLevel, completedLevels })
+    );
   } catch {
     // Ignore storage errors in restricted environments
   }
@@ -69,9 +95,11 @@ function saveUnlockedLevel(levelNum) {
  */
 export class GameState {
   constructor() {
+    const saved = loadCampaignProgress();
     this.mode = GAME_STATES.MENU;
     this.levelIndex = 0;
-    this.unlockedLevel = loadUnlockedLevel();
+    this.unlockedLevel = saved.unlockedLevel;
+    this.completedLevels = saved.completedLevels;
     this.lastVictoryScore = 0;
     this.newlyUnlockedLevel = null;
     this.stability = GAME_CONFIG.stability.max;
@@ -298,6 +326,28 @@ export class GameState {
     this.startGame(0);
   }
 
+  getLevelRecord(levelId) {
+    return this.completedLevels[String(levelId)] || null;
+  }
+
+  getCampaignSummary() {
+    let clearedCount = 0;
+    let totalScore = 0;
+    for (const lvl of LEVELS) {
+      const rec = this.completedLevels[String(lvl.id)];
+      if (rec && rec.completions > 0) {
+        clearedCount += 1;
+        totalScore += rec.bestScore || 0;
+      }
+    }
+    return {
+      clearedCount,
+      totalLevels: LEVELS.length,
+      totalScore,
+      unlockedLevel: this.unlockedLevel,
+    };
+  }
+
   completeCurrentLevel() {
     const levelNum = this.level.id;
     const alignedCount = this.gyroscopes.filter((g) => g.isAligned).length;
@@ -309,12 +359,33 @@ export class GameState {
     this.lastVictoryScore = baseScore + stabilityBonus + timeBonus + gyroBonus;
     this.newlyUnlockedLevel = null;
 
+    const key = String(levelNum);
+    const prev = this.completedLevels[key] || {
+      bestScore: 0,
+      bestTime: null,
+      bestStability: 0,
+      completions: 0,
+    };
+
+    const elapsedRounded = Number(this.elapsedTime.toFixed(1));
+    const stabilityPct = Math.round(this.stability);
+
+    this.completedLevels[key] = {
+      bestScore: Math.max(prev.bestScore || 0, this.lastVictoryScore),
+      bestTime:
+        prev.bestTime === null
+          ? elapsedRounded
+          : Math.min(prev.bestTime, elapsedRounded),
+      bestStability: Math.max(prev.bestStability || 0, stabilityPct),
+      completions: (prev.completions || 0) + 1,
+    };
+
     if (levelNum >= this.unlockedLevel && levelNum < LEVELS.length) {
       this.unlockedLevel = levelNum + 1;
       this.newlyUnlockedLevel = this.unlockedLevel;
-      saveUnlockedLevel(this.unlockedLevel);
     }
 
+    saveCampaignProgress(this.unlockedLevel, this.completedLevels);
     this.setMode(GAME_STATES.VICTORY);
   }
 

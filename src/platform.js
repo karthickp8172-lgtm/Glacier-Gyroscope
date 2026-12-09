@@ -62,6 +62,8 @@ export class TiltingPlatform {
     this.stabilityTrend = 0;
     this._smoothedStability = initStability;
 
+    this.laneLabel = definition.laneLabel || '';
+    this.crossed = false;
     this.requireStabilizedToCross = Boolean(definition.requireStabilizedToCross);
     this.isSafeToCross = !this.requireStabilizedToCross;
     this.safeUnlockPulse = 0;

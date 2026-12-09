@@ -680,8 +680,9 @@ export class Renderer {
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = plat.blockedWarningTimer > 0 ? '#fde68a' : 'rgba(253, 230, 138, 0.85)';
+      const lanePrefix = plat.laneLabel ? `${plat.laneLabel} · ` : '';
       ctx.fillText(
-        plat.blockedWarningTimer > 0 ? 'ALIGN GIMBAL TO CROSS' : 'UNSTABILIZED',
+        plat.blockedWarningTimer > 0 ? `${lanePrefix}ALIGN GIMBAL` : `${lanePrefix}UNSTABILIZED`,
         cx,
         plat.y - 24
       );
@@ -698,7 +699,12 @@ export class Renderer {
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(94, 252, 232, 0.92)';
-      ctx.fillText('SAFE TO CROSS', cx, plat.y - 20);
+      const lanePrefix = plat.laneLabel ? `${plat.laneLabel} · ` : '';
+      ctx.fillText(
+        plat.crossed ? `${lanePrefix}CROSSED ✓` : `${lanePrefix}SAFE`,
+        cx,
+        plat.y - 20
+      );
     }
 
     ctx.restore();
@@ -793,8 +799,9 @@ export class Renderer {
           : plat.stabilityTrend > 0
             ? '#5efce8'
             : 'rgba(198, 244, 255, 0.8)';
+    const stabPct = Math.round(plat.stability);
     ctx.fillText(
-      `${deg >= 0 ? '+' : ''}${deg.toFixed(1)}°${trendGlyph}`,
+      `${deg >= 0 ? '+' : ''}${deg.toFixed(1)}° · ${stabPct}%${trendGlyph}`,
       0,
       gaugeR + (plat.criticalRatio > 0 ? 26 : 16)
     );
@@ -1135,8 +1142,8 @@ export class Renderer {
     }
 
     // Off-cone subtle telemetry ping on darkened gyroscopes
-    for (const gyro of state.gyroscopes) {
-      if (spotlight.isPointIlluminated(gyro.x, gyro.y, 0.22)) continue;
+    state.gyroscopes.forEach((gyro, idx) => {
+      if (spotlight.isPointIlluminated(gyro.x, gyro.y, 0.22)) return;
 
       ctx.save();
       const color = gyro.isAligned
@@ -1153,7 +1160,33 @@ export class Renderer {
       ctx.fillStyle = color;
       ctx.font = '700 9px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(gyro.isAligned ? 'LOCKED' : 'GIMBAL', gyro.x, gyro.y - 24);
+      const tag = state.gyroscopes.length > 1 ? `[${idx + 1}] ` : '';
+      ctx.fillText(`${tag}${gyro.isAligned ? 'LOCKED' : 'GIMBAL'}`, gyro.x, gyro.y - 24);
+      ctx.restore();
+    });
+
+    // Off-cone alert ping if any darkened bridge enters warning/critical stability
+    for (const plat of state.tiltingPlatforms) {
+      const px = plat.getCenterX();
+      const py = plat.getCenterY();
+      if (spotlight.isPointIlluminated(px, py, 0.22)) continue;
+      if (plat.zone === 'safe') continue;
+
+      ctx.save();
+      const alertColor = plat.zone === 'critical' ? '#fb7185' : '#fbbf24';
+      ctx.strokeStyle = alertColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(px, py, 18 + pulse * 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = alertColor;
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `${plat.laneLabel || 'BRIDGE'} · ${Math.round(plat.stability)}%`,
+        px,
+        py + 30
+      );
       ctx.restore();
     }
   }
