@@ -526,4 +526,19 @@ export class AudioSystem {
     });
     this._playTone({ type: 'sine', freqStart: 330, freqEnd: 660, duration: 0.35, gainPeak: 0.08, delay: 0.06 });
   }
+
+  playAchievement() {
+    if (!this._canPlay('achievement', 280)) return;
+    const notes = [587.33, 739.99, 880, 1174.66];
+    notes.forEach((freq, idx) => {
+      this._playTone({
+        type: 'sine',
+        freqStart: freq,
+        freqEnd: freq,
+        duration: 0.22,
+        gainPeak: 0.085,
+        delay: idx * 0.065,
+      });
+    });
+  }
 }

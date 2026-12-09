@@ -1,3 +1,4 @@
+import { AchievementSystem } from './achievements.js';
 import { DIFFICULTY_PRESETS, GAME_CONFIG, GAME_STATES, LEVELS } from './config.js';
 import { EnvironmentController } from './environment.js';
 import { GyroscopeAssembly } from './gyroscope.js';
@@ -122,8 +123,14 @@ export class GameState {
     this.difficulty = loadSavedDifficulty();
     this.unlockedLevel = saved.unlockedLevel;
     this.completedLevels = saved.completedLevels;
+    this.achievements = new AchievementSystem();
     this.lastVictoryScore = 0;
     this.newlyUnlockedLevel = null;
+    this.newlyUnlockedAchievements = [];
+    this.runStats = {
+      recoveries: 0,
+      minStability: GAME_CONFIG.stability.max,
+    };
     this.stability = GAME_CONFIG.stability.max;
     this.stabilityTrend = 0;
     this.elapsedTime = 0;
@@ -134,6 +141,7 @@ export class GameState {
     this.failureTip = '';
     this.controlsModalOpen = false;
     this.audioModalOpen = false;
+    this.achievementsModalOpen = false;
     this.menuControlsExpanded = true;
     this.tutorial = {
       enabled: false,
@@ -294,6 +302,11 @@ export class GameState {
     );
     this.lastVictoryScore = 0;
     this.newlyUnlockedLevel = null;
+    this.newlyUnlockedAchievements = [];
+    this.runStats = {
+      recoveries: 0,
+      minStability: this.stability,
+    };
     this.tutorial = {
       enabled: Boolean(template.tutorialSteps && template.tutorialSteps.length > 0),
       dismissed: false,
@@ -384,6 +397,7 @@ export class GameState {
   startGame(levelIndex = 0) {
     this.controlsModalOpen = false;
     this.audioModalOpen = false;
+    this.achievementsModalOpen = false;
     this.loadLevel(levelIndex);
     this.mode = GAME_STATES.PLAYING;
   }
@@ -394,6 +408,7 @@ export class GameState {
   restartLevel() {
     this.controlsModalOpen = false;
     this.audioModalOpen = false;
+    this.achievementsModalOpen = false;
     this.loadLevel(this.levelIndex);
     this.mode = GAME_STATES.PLAYING;
   }
@@ -415,6 +430,7 @@ export class GameState {
   returnToMenu() {
     this.controlsModalOpen = false;
     this.audioModalOpen = false;
+    this.achievementsModalOpen = false;
     this.loadLevel(0);
     this.mode = GAME_STATES.MENU;
   }
@@ -584,6 +600,7 @@ export class GameState {
     if (!this.activeCheckpoint || this.recoveryTransition.active) {
       return false;
     }
+    this.runStats.recoveries += 1;
     this.recoveryTransition = {
       active: true,
       restored: false,
@@ -703,6 +720,16 @@ export class GameState {
       this.unlockedLevel = levelNum + 1;
       this.newlyUnlockedLevel = this.unlockedLevel;
     }
+
+    this.newlyUnlockedAchievements = this.achievements.evaluateLevelCompletion({
+      levelId: levelNum,
+      elapsedTime: this.elapsedTime,
+      stability: this.stability,
+      minStability: this.runStats.minStability,
+      recoveries: this.runStats.recoveries,
+      allGyrosAligned:
+        this.gyroscopes.length > 0 && alignedCount === this.gyroscopes.length,
+    });
 
     saveCampaignProgress(this.unlockedLevel, this.completedLevels);
     this.setMode(GAME_STATES.VICTORY);

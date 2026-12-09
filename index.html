@@ -108,6 +108,19 @@
         <p id="tutorial-body" class="tutorial-body"></p>
       </aside>
 
+      <!-- Achievement Unlock Notification Toast -->
+      <aside id="achievement-toast" class="achievement-toast hidden" aria-live="polite" aria-label="Achievement Unlocked">
+        <div id="achievement-toast-icon" class="achievement-toast-icon">🏔️</div>
+        <div class="achievement-toast-body">
+          <div class="achievement-toast-eyebrow">
+            <span>Achievement Unlocked</span>
+            <span id="achievement-toast-reward" class="achievement-reward-tag">+250 PTS</span>
+          </div>
+          <div id="achievement-toast-title" class="achievement-toast-title">First Crossing</div>
+          <div id="achievement-toast-desc" class="achievement-toast-desc">Complete Level 01.</div>
+        </div>
+      </aside>
+
       <!-- Title / Main Menu Overlay -->
       <section id="menu-overlay" class="overlay" aria-label="Title Screen">
         <div class="overlay-card menu-card">
@@ -139,6 +152,9 @@
             </button>
             <button id="btn-menu-audio" class="btn btn-ghost" type="button">
               Audio Settings
+            </button>
+            <button id="btn-menu-achievements" class="btn btn-ghost" type="button">
+              Achievements (0/6)
             </button>
           </div>
 
@@ -261,6 +277,7 @@
           <p id="victory-campaign" class="victory-campaign mono">
             Campaign: 0 / 3 Cleared · Total Score: 0
           </p>
+          <div id="victory-achievements-banner" class="victory-achievements hidden"></div>
           <div class="stats-row stats-row-3">
             <div class="stat-box">
               <span class="stat-label">Score</span>
@@ -372,6 +389,38 @@
           <div class="overlay-actions">
             <button id="btn-audio-mute" class="btn btn-secondary" type="button">Mute Audio</button>
             <button id="btn-close-audio" class="btn btn-primary" type="button">Done</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dedicated Achievements & Mastery Rewards Modal -->
+      <section id="achievements-overlay" class="overlay hidden" aria-label="Achievements & Rewards">
+        <div class="overlay-card achievements-modal-card">
+          <div class="achievements-modal-header">
+            <div>
+              <span class="eyebrow accent-cyan">Expedition Mastery</span>
+              <h2 class="overlay-title">Achievements &amp; Rewards</h2>
+            </div>
+            <div class="achievements-summary-pills">
+              <div class="ach-stat-pill">
+                <span class="ach-stat-label">Unlocked</span>
+                <span id="ach-total-unlocked" class="ach-stat-value mono">0 / 6</span>
+              </div>
+              <div class="ach-stat-pill">
+                <span class="ach-stat-label">Mastery Pts</span>
+                <span id="ach-total-points" class="ach-stat-value mono">0</span>
+              </div>
+              <div class="ach-stat-pill">
+                <span class="ach-stat-label">Rank</span>
+                <span id="ach-mastery-rank" class="ach-stat-value">Glacier Scout</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="achievements-list" class="achievements-grid" role="list"></div>
+
+          <div class="overlay-actions ach-footer-actions">
+            <button id="btn-close-achievements" class="btn btn-primary" type="button">Close</button>
           </div>
         </div>
       </section>

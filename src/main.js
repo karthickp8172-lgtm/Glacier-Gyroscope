@@ -43,6 +43,7 @@ function getElements() {
     btnReplayTutorial: document.getElementById('btn-replay-tutorial'),
     btnControlsToggle: document.getElementById('btn-controls-toggle'),
     btnMenuAudio: document.getElementById('btn-menu-audio'),
+    btnMenuAchievements: document.getElementById('btn-menu-achievements'),
     levelButtons: [
       document.getElementById('btn-level-0'),
       document.getElementById('btn-level-1'),
@@ -55,6 +56,12 @@ function getElements() {
     tutorialBody: document.getElementById('tutorial-body'),
     btnTutorialNext: document.getElementById('btn-tutorial-next'),
     btnTutorialSkip: document.getElementById('btn-tutorial-skip'),
+
+    achievementToast: document.getElementById('achievement-toast'),
+    achievementToastIcon: document.getElementById('achievement-toast-icon'),
+    achievementToastReward: document.getElementById('achievement-toast-reward'),
+    achievementToastTitle: document.getElementById('achievement-toast-title'),
+    achievementToastDesc: document.getElementById('achievement-toast-desc'),
 
     pauseOverlay: document.getElementById('pause-overlay'),
     pauseSectorLabel: document.getElementById('pause-sector-label'),
@@ -69,6 +76,7 @@ function getElements() {
     victorySummary: document.getElementById('victory-summary'),
     victoryUnlockBanner: document.getElementById('victory-unlock-banner'),
     victoryCampaign: document.getElementById('victory-campaign'),
+    victoryAchievementsBanner: document.getElementById('victory-achievements-banner'),
     victoryScore: document.getElementById('victory-score'),
     victoryStability: document.getElementById('victory-stability'),
     victoryTime: document.getElementById('victory-time'),
@@ -93,6 +101,13 @@ function getElements() {
     btnAudioMute: document.getElementById('btn-audio-mute'),
     btnCloseAudio: document.getElementById('btn-close-audio'),
 
+    achievementsOverlay: document.getElementById('achievements-overlay'),
+    achTotalUnlocked: document.getElementById('ach-total-unlocked'),
+    achTotalPoints: document.getElementById('ach-total-points'),
+    achMasteryRank: document.getElementById('ach-mastery-rank'),
+    achievementsList: document.getElementById('achievements-list'),
+    btnCloseAchievements: document.getElementById('btn-close-achievements'),
+
     btnHudMute: document.getElementById('btn-hud-mute'),
     btnHudAudio: document.getElementById('btn-hud-audio'),
     btnHudControls: document.getElementById('btn-hud-controls'),
@@ -115,9 +130,12 @@ function createUiController(els, state, audio) {
   let lastTutorialKey = null;
   let lastCampaignKey = null;
   let lastDifficultyKey = null;
+  let lastAchievementsKey = null;
+  let lastToastKey = null;
   let lastAudioKey = null;
   let lastControlsModal = null;
   let lastAudioModal = null;
+  let lastAchievementsModal = null;
   let lastMenuControlsExpanded = null;
 
   function sync(currentState) {
@@ -127,6 +145,7 @@ function createUiController(els, state, audio) {
       stability,
       controlsModalOpen,
       audioModalOpen,
+      achievementsModalOpen,
       menuControlsExpanded,
     } = currentState;
     const stabilityPct = Math.round(stability);
@@ -134,14 +153,21 @@ function createUiController(els, state, audio) {
     if (
       mode !== lastMode ||
       controlsModalOpen !== lastControlsModal ||
-      audioModalOpen !== lastAudioModal
+      audioModalOpen !== lastAudioModal ||
+      achievementsModalOpen !== lastAchievementsModal
     ) {
-      const hideMenu = mode !== GAME_STATES.MENU || audioModalOpen;
-      const hidePause = mode !== GAME_STATES.PAUSED || controlsModalOpen || audioModalOpen;
+      const hideMenu =
+        mode !== GAME_STATES.MENU || audioModalOpen || achievementsModalOpen;
+      const hidePause =
+        mode !== GAME_STATES.PAUSED ||
+        controlsModalOpen ||
+        audioModalOpen ||
+        achievementsModalOpen;
       const hideVictory = mode !== GAME_STATES.VICTORY;
       const hideFailure = mode !== GAME_STATES.FAILURE;
       const hideControls = !controlsModalOpen;
       const hideAudio = !audioModalOpen;
+      const hideAchievements = !achievementsModalOpen;
 
       els.menuOverlay.classList.toggle('hidden', hideMenu);
       els.pauseOverlay.classList.toggle('hidden', hidePause);
@@ -149,6 +175,7 @@ function createUiController(els, state, audio) {
       els.failureOverlay.classList.toggle('hidden', hideFailure);
       els.quickControlsOverlay.classList.toggle('hidden', hideControls);
       els.audioOverlay.classList.toggle('hidden', hideAudio);
+      els.achievementsOverlay.classList.toggle('hidden', hideAchievements);
 
       els.menuOverlay.setAttribute('aria-hidden', String(hideMenu));
       els.pauseOverlay.setAttribute('aria-hidden', String(hidePause));
@@ -156,6 +183,7 @@ function createUiController(els, state, audio) {
       els.failureOverlay.setAttribute('aria-hidden', String(hideFailure));
       els.quickControlsOverlay.setAttribute('aria-hidden', String(hideControls));
       els.audioOverlay.setAttribute('aria-hidden', String(hideAudio));
+      els.achievementsOverlay.setAttribute('aria-hidden', String(hideAchievements));
 
       const showHud = mode === GAME_STATES.PLAYING || mode === GAME_STATES.PAUSED;
       els.hud.classList.toggle('hidden', !showHud);
@@ -189,6 +217,20 @@ function createUiController(els, state, audio) {
         } else {
           els.victoryUnlockBanner.classList.add('hidden');
         }
+
+        const earnedList = currentState.newlyUnlockedAchievements || [];
+        els.victoryAchievementsBanner.innerHTML = '';
+        if (earnedList.length > 0) {
+          for (const ach of earnedList) {
+            const pill = document.createElement('span');
+            pill.className = 'victory-ach-pill';
+            pill.textContent = `${ach.icon} ${ach.title} (+${ach.rewardPts} pts)`;
+            els.victoryAchievementsBanner.appendChild(pill);
+          }
+          els.victoryAchievementsBanner.classList.remove('hidden');
+        } else {
+          els.victoryAchievementsBanner.classList.add('hidden');
+        }
       }
 
       if (mode === GAME_STATES.FAILURE) {
@@ -202,6 +244,7 @@ function createUiController(els, state, audio) {
       lastMode = mode;
       lastControlsModal = controlsModalOpen;
       lastAudioModal = audioModalOpen;
+      lastAchievementsModal = achievementsModalOpen;
     }
 
     if (menuControlsExpanded !== lastMenuControlsExpanded) {
@@ -402,9 +445,14 @@ function createUiController(els, state, audio) {
     }
 
     const campaign = currentState.getCampaignSummary();
-    const campaignKey = `${campaign.unlockedLevel}|${campaign.clearedCount}|${campaign.totalScore}|${JSON.stringify(currentState.completedLevels)}`;
+    const achSummary = currentState.achievements?.getSummary();
+    const campaignKey = `${campaign.unlockedLevel}|${campaign.clearedCount}|${campaign.totalScore}|${achSummary?.unlockedCount || 0}|${achSummary?.totalRewardPoints || 0}|${JSON.stringify(currentState.completedLevels)}`;
     if (campaignKey !== lastCampaignKey) {
-      els.campaignSummary.textContent = `Campaign Progress: ${campaign.clearedCount} / ${campaign.totalLevels} Sectors Cleared · Total Score: ${campaign.totalScore}`;
+      const masterySuffix =
+        achSummary && achSummary.totalRewardPoints > 0
+          ? ` · Mastery: +${achSummary.totalRewardPoints} pts (${achSummary.rank})`
+          : '';
+      els.campaignSummary.textContent = `Campaign Progress: ${campaign.clearedCount} / ${campaign.totalLevels} Sectors Cleared · Total Score: ${campaign.totalScore}${masterySuffix}`;
 
       els.difficultyButtons.forEach((btn) => {
     if (!btn) return;
@@ -447,6 +495,79 @@ function createUiController(els, state, audio) {
         }
       });
       lastCampaignKey = campaignKey;
+    }
+
+    if (achSummary) {
+      const achKey = `${achSummary.unlockedCount}|${achSummary.totalRewardPoints}|${achievementsModalOpen}`;
+      if (achKey !== lastAchievementsKey) {
+        els.btnMenuAchievements.textContent = `Achievements (${achSummary.unlockedCount}/${achSummary.totalCount})`;
+        els.achTotalUnlocked.textContent = `${achSummary.unlockedCount} / ${achSummary.totalCount}`;
+        els.achTotalPoints.textContent = String(achSummary.totalRewardPoints);
+        els.achMasteryRank.textContent = achSummary.rank;
+
+        if (achievementsModalOpen) {
+          els.achievementsList.innerHTML = '';
+          for (const item of achSummary.items) {
+            const card = document.createElement('div');
+            card.className = `ach-card ${item.unlocked ? 'unlocked' : 'locked'}`;
+            card.setAttribute('role', 'listitem');
+
+            const iconEl = document.createElement('div');
+            iconEl.className = 'ach-card-icon';
+            iconEl.textContent = item.unlocked ? item.icon : '🔒';
+
+            const contentEl = document.createElement('div');
+            contentEl.className = 'ach-card-content';
+
+            const topEl = document.createElement('div');
+            topEl.className = 'ach-card-top';
+
+            const titleEl = document.createElement('span');
+            titleEl.className = 'ach-card-title';
+            titleEl.textContent = item.title;
+
+            const statusEl = document.createElement('span');
+            statusEl.className = 'ach-status-badge';
+            statusEl.textContent = item.unlocked ? 'UNLOCKED' : 'LOCKED';
+
+            topEl.appendChild(titleEl);
+            topEl.appendChild(statusEl);
+
+            const descEl = document.createElement('div');
+            descEl.className = 'ach-card-desc';
+            descEl.textContent = item.description;
+
+            const rewardEl = document.createElement('div');
+            rewardEl.className = 'ach-card-reward';
+            rewardEl.textContent = item.unlocked
+              ? `Reward Claimed: +${item.rewardPts} Mastery Pts · Title "${item.rewardBadge}"`
+              : `Reward: +${item.rewardPts} Mastery Pts · Title "${item.rewardBadge}"`;
+
+            contentEl.appendChild(topEl);
+            contentEl.appendChild(descEl);
+            contentEl.appendChild(rewardEl);
+            card.appendChild(iconEl);
+            card.appendChild(contentEl);
+            els.achievementsList.appendChild(card);
+          }
+        }
+        lastAchievementsKey = achKey;
+      }
+    }
+
+    const activeToast = currentState.achievements?.activeToast || null;
+    const toastKey = activeToast ? activeToast.id : 'none';
+    if (toastKey !== lastToastKey) {
+      if (activeToast) {
+        els.achievementToastIcon.textContent = activeToast.icon;
+        els.achievementToastReward.textContent = `+${activeToast.rewardPts} PTS`;
+        els.achievementToastTitle.textContent = activeToast.title;
+        els.achievementToastDesc.textContent = activeToast.description;
+        els.achievementToast.classList.remove('hidden');
+      } else {
+        els.achievementToast.classList.add('hidden');
+      }
+      lastToastKey = toastKey;
     }
 
     const diffPreset = currentState.getDifficultyPreset();
@@ -498,8 +619,16 @@ function createUiController(els, state, audio) {
 
   els.btnMenuAudio.addEventListener('click', () => {
     unlockAndClick();
+    state.achievementsModalOpen = false;
     state.audioModalOpen = true;
     els.btnMenuAudio.blur();
+  });
+
+  els.btnMenuAchievements.addEventListener('click', () => {
+    unlockAndClick();
+    state.audioModalOpen = false;
+    state.achievementsModalOpen = true;
+    els.btnMenuAchievements.blur();
   });
 
   els.difficultyButtons.forEach((btn) => {
@@ -627,6 +756,11 @@ function createUiController(els, state, audio) {
   els.btnCloseAudio.addEventListener('click', () => {
     unlockAndClick();
     state.audioModalOpen = false;
+  });
+
+  els.btnCloseAchievements.addEventListener('click', () => {
+    unlockAndClick();
+    state.achievementsModalOpen = false;
   });
 
   els.btnNextLevel.addEventListener('click', () => {

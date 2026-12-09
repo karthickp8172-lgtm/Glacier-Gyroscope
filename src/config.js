@@ -47,6 +47,65 @@ export const DIFFICULTY_PRESETS = Object.freeze({
   },
 });
 
+export const ACHIEVEMENTS = Object.freeze([
+  {
+    id: 'level1_clear',
+    title: 'First Crossing',
+    description: 'Complete Level 01: Gyroscope Fundamentals.',
+    icon: '🏔️',
+    rewardPts: 250,
+    rewardBadge: 'Initiate Navigator',
+  },
+  {
+    id: 'level2_clear',
+    title: 'Twin-Gimbal Master',
+    description: 'Complete Level 02: Dual-Lane Crevasse Challenge.',
+    icon: '❄️',
+    rewardPts: 450,
+    rewardBadge: 'Chasm Engineer',
+  },
+  {
+    id: 'no_fall_run',
+    title: 'Sure-Footed Alpinist',
+    description: 'Finish any level without falling or triggering a checkpoint recovery.',
+    icon: '🥾',
+    rewardPts: 300,
+    rewardBadge: 'Ice-Grip Stride',
+  },
+  {
+    id: 'high_stability_run',
+    title: 'Steadfast Equilibrium',
+    description: 'Keep stability at 55% or above throughout a run and finish at 80%+.',
+    icon: '⚖️',
+    rewardPts: 350,
+    rewardBadge: 'Harmonic Lock',
+  },
+  {
+    id: 'target_time_run',
+    title: 'Swift Expedition',
+    description: 'Clear Level 01 under 32.0s or Level 02 under 55.0s (Level 03 under 65.0s).',
+    icon: '⏱️',
+    rewardPts: 350,
+    rewardBadge: 'Gale Runner',
+  },
+  {
+    id: 'perfect_alignment',
+    title: 'Harmonic Resonance',
+    description: 'Reach the Extraction Beacon with all gyroscope assemblies aligned.',
+    icon: '🧭',
+    rewardPts: 300,
+    rewardBadge: 'Gimbal Virtuoso',
+  },
+]);
+
+export const MASTERY_RANKS = Object.freeze([
+  { minPts: 0, title: 'Glacier Scout' },
+  { minPts: 300, title: 'Ridge Pathfinder' },
+  { minPts: 700, title: 'Gimbal Technician' },
+  { minPts: 1300, title: 'Alpine Stabilizer' },
+  { minPts: 1900, title: 'Grand Gyroscopist' },
+]);
+
 export const GAME_CONFIG = Object.freeze({
   canvas: {
     width: 1280,

@@ -109,7 +109,9 @@ export class GameEngine {
     }
 
     if (input.wasPausePressed()) {
-      if (state.audioModalOpen) {
+      if (state.achievementsModalOpen) {
+        state.achievementsModalOpen = false;
+      } else if (state.audioModalOpen) {
         state.audioModalOpen = false;
       } else if (state.controlsModalOpen) {
         state.controlsModalOpen = false;
@@ -134,6 +136,11 @@ export class GameEngine {
 
   _update(dt) {
     const { state } = this;
+
+    state.achievements?.update(dt);
+    if (state.achievements?.justShownToast) {
+      this.audio?.playAchievement();
+    }
 
     if (state.mode !== GAME_STATES.PAUSED) {
       state.ambientTime += dt;
@@ -715,6 +722,9 @@ export class GameEngine {
 
     state.stability = worstPlat.stability;
     state.stabilityTrend = worstPlat.stabilityTrend;
+    if (state.runStats) {
+      state.runStats.minStability = Math.min(state.runStats.minStability, state.stability);
+    }
   }
 
   _updateTutorial(dt) {
