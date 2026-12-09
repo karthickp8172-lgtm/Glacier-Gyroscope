@@ -57,7 +57,8 @@ export class GameEngine {
       this.state.mode === GAME_STATES.PLAYING &&
       !this.state.controlsModalOpen &&
       !this.state.audioModalOpen &&
-      !this.state.achievementsModalOpen;
+      !this.state.achievementsModalOpen &&
+      !this.state.resetConfirmModalOpen;
     this.input.setGameplayCapture(activePlay);
 
     this._handleGlobalInputs();
@@ -112,7 +113,8 @@ export class GameEngine {
       state.mode === GAME_STATES.PAUSED ||
       state.controlsModalOpen ||
       state.audioModalOpen ||
-      state.achievementsModalOpen
+      state.achievementsModalOpen ||
+      state.resetConfirmModalOpen
     ) {
       state.gyroDrag.active = false;
     }
@@ -120,12 +122,16 @@ export class GameEngine {
     if (input.wasHelpPressed()) {
       if (state.mode === GAME_STATES.PLAYING || state.mode === GAME_STATES.PAUSED) {
         state.audioModalOpen = false;
+        state.achievementsModalOpen = false;
+        state.resetConfirmModalOpen = false;
         state.controlsModalOpen = !state.controlsModalOpen;
       }
     }
 
     if (input.wasPausePressed()) {
-      if (state.achievementsModalOpen) {
+      if (state.resetConfirmModalOpen) {
+        state.resetConfirmModalOpen = false;
+      } else if (state.achievementsModalOpen) {
         state.achievementsModalOpen = false;
       } else if (state.audioModalOpen) {
         state.audioModalOpen = false;
@@ -178,7 +184,8 @@ export class GameEngine {
       state.mode === GAME_STATES.PLAYING &&
       !state.controlsModalOpen &&
       !state.audioModalOpen &&
-      !state.achievementsModalOpen
+      !state.achievementsModalOpen &&
+      !state.resetConfirmModalOpen
     ) {
       if (state.victoryTransition?.active) {
         this._updateVictoryTransition(dt);

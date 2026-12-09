@@ -3,7 +3,7 @@ import { RAD_TO_DEG } from './gyroscope.js';
 
 /**
  * Renders the alpine puzzle arena, atmospheric background, platforms,
- * placeholder gyroscope anchors, player, spotlight cone, and particles.
+ * dual-gimbal gyroscope assemblies, player, spotlight cone, and particles.
  */
 export class Renderer {
   constructor(canvas) {

@@ -5,7 +5,6 @@ const ACHIEVEMENTS_STORAGE_KEY = 'glacier_gyroscope_achievements_v1';
 const TARGET_TIME_BY_LEVEL = Object.freeze({
   1: 32.0,
   2: 55.0,
-  3: 65.0,
 });
 
 function loadAchievementStorage() {
@@ -180,6 +179,17 @@ export class AchievementSystem {
       }
     }
     return rank;
+  }
+
+  reset() {
+    this.unlocked = {};
+    this.totalRewardPoints = 0;
+    this.toastQueue = [];
+    this.activeToast = null;
+    this.toastTimer = 0;
+    this.toastGapTimer = 0;
+    this.justShownToast = false;
+    saveAchievementStorage({}, 0);
   }
 
   getSummary() {

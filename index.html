@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Glacier Gyroscope</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23071322'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%236ce5ff' stroke-width='3'/%3E%3Cellipse cx='32' cy='32' rx='20' ry='9' transform='rotate(-25 32 32)' fill='none' stroke='%23b6f5ff' stroke-width='2.2'/%3E%3Ccircle cx='32' cy='32' r='4.5' fill='%235efce8'/%3E%3C/svg%3E"
+  />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -156,10 +161,13 @@
             <button id="btn-menu-achievements" class="btn btn-ghost" type="button">
               Achievements (0/6)
             </button>
+            <button id="btn-reset-campaign" class="btn btn-ghost" type="button">
+              Reset Progress
+            </button>
           </div>
 
           <div id="campaign-summary" class="campaign-summary">
-            Campaign Progress: 0 / 3 Sectors Cleared · Total Score: 0
+            Campaign Progress: 0 / 2 Sectors Cleared · Total Score: 0
           </div>
 
           <div class="difficulty-bar" aria-label="Difficulty Selection">
@@ -192,11 +200,6 @@
               <span class="level-pill-code">LEVEL 02 · LOCKED</span>
               <span class="level-pill-name">Dual-Lane Crevasse Challenge</span>
               <span class="level-pill-meta">Clear Level 01 to unlock</span>
-            </button>
-            <button id="btn-level-2" class="level-pill locked" type="button" disabled>
-              <span class="level-pill-code">LEVEL 03 · LOCKED</span>
-              <span class="level-pill-name">Glacial Spire Crossing</span>
-              <span class="level-pill-meta">Clear Level 02 to unlock</span>
             </button>
           </div>
 
@@ -263,11 +266,11 @@
         </div>
       </section>
 
-      <!-- Victory Overlay -->
+      <!-- Victory / Campaign Completion Overlay -->
       <section id="victory-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Level Complete">
-        <div class="overlay-card compact-card victory-card">
-          <span class="eyebrow accent-cyan">Extraction Beacon Reached</span>
-          <h2 class="overlay-title">Level Complete</h2>
+        <div id="victory-card" class="overlay-card compact-card victory-card">
+          <span id="victory-eyebrow" class="eyebrow accent-cyan">Extraction Beacon Reached</span>
+          <h2 id="victory-title" class="overlay-title">Level Complete</h2>
           <p id="victory-summary" class="overlay-desc">
             You crossed the glacier shelf safely.
           </p>
@@ -275,8 +278,9 @@
             Level 2 Unlocked: Dual-Lane Crevasse Challenge
           </div>
           <p id="victory-campaign" class="victory-campaign mono">
-            Campaign: 0 / 3 Cleared · Total Score: 0
+            Campaign: 0 / 2 Cleared · Total Score: 0
           </p>
+          <p id="victory-mastery-line" class="victory-mastery-line hidden"></p>
           <div id="victory-achievements-banner" class="victory-achievements hidden"></div>
           <div class="stats-row stats-row-3">
             <div class="stat-box">
@@ -444,6 +448,22 @@
 
           <div class="overlay-actions ach-footer-actions">
             <button id="btn-close-achievements" class="btn btn-primary" type="button">Close</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Campaign Reset Confirmation Modal -->
+      <section id="reset-confirm-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Confirm Progress Reset">
+        <div class="overlay-card compact-card reset-confirm-card">
+          <span class="eyebrow accent-danger">Reset Campaign Data</span>
+          <h2 class="overlay-title">Reset Progress?</h2>
+          <p class="overlay-desc">
+            This will clear your unlocked levels, best sector scores, and earned achievements.
+            Audio and accessibility preferences will remain saved.
+          </p>
+          <div class="overlay-actions">
+            <button id="btn-cancel-reset" class="btn btn-primary" type="button">Keep Progress (Cancel)</button>
+            <button id="btn-confirm-reset" class="btn btn-danger" type="button">Confirm Reset</button>
           </div>
         </div>
       </section>

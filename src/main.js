@@ -44,10 +44,10 @@ function getElements() {
     btnControlsToggle: document.getElementById('btn-controls-toggle'),
     btnMenuAudio: document.getElementById('btn-menu-audio'),
     btnMenuAchievements: document.getElementById('btn-menu-achievements'),
+    btnResetCampaign: document.getElementById('btn-reset-campaign'),
     levelButtons: [
       document.getElementById('btn-level-0'),
       document.getElementById('btn-level-1'),
-      document.getElementById('btn-level-2'),
     ],
 
     tutorialPanel: document.getElementById('tutorial-panel'),
@@ -73,9 +73,13 @@ function getElements() {
     btnPauseMenu: document.getElementById('btn-pause-menu'),
 
     victoryOverlay: document.getElementById('victory-overlay'),
+    victoryCard: document.getElementById('victory-card'),
+    victoryEyebrow: document.getElementById('victory-eyebrow'),
+    victoryTitle: document.getElementById('victory-title'),
     victorySummary: document.getElementById('victory-summary'),
     victoryUnlockBanner: document.getElementById('victory-unlock-banner'),
     victoryCampaign: document.getElementById('victory-campaign'),
+    victoryMasteryLine: document.getElementById('victory-mastery-line'),
     victoryAchievementsBanner: document.getElementById('victory-achievements-banner'),
     victoryScore: document.getElementById('victory-score'),
     victoryStability: document.getElementById('victory-stability'),
@@ -117,6 +121,10 @@ function getElements() {
     achievementsList: document.getElementById('achievements-list'),
     btnCloseAchievements: document.getElementById('btn-close-achievements'),
 
+    resetConfirmOverlay: document.getElementById('reset-confirm-overlay'),
+    btnCancelReset: document.getElementById('btn-cancel-reset'),
+    btnConfirmReset: document.getElementById('btn-confirm-reset'),
+
     btnHudMute: document.getElementById('btn-hud-mute'),
     btnHudAudio: document.getElementById('btn-hud-audio'),
     btnHudControls: document.getElementById('btn-hud-controls'),
@@ -148,6 +156,7 @@ function createUiController(els, state, audio) {
   let lastControlsModal = null;
   let lastAudioModal = null;
   let lastAchievementsModal = null;
+  let lastResetModal = null;
   let lastMenuControlsExpanded = null;
 
   function sync(currentState) {
@@ -158,6 +167,7 @@ function createUiController(els, state, audio) {
       controlsModalOpen,
       audioModalOpen,
       achievementsModalOpen,
+      resetConfirmModalOpen,
       menuControlsExpanded,
     } = currentState;
     const stabilityPct = Math.round(stability);
@@ -166,20 +176,26 @@ function createUiController(els, state, audio) {
       mode !== lastMode ||
       controlsModalOpen !== lastControlsModal ||
       audioModalOpen !== lastAudioModal ||
-      achievementsModalOpen !== lastAchievementsModal
+      achievementsModalOpen !== lastAchievementsModal ||
+      resetConfirmModalOpen !== lastResetModal
     ) {
       const hideMenu =
-        mode !== GAME_STATES.MENU || audioModalOpen || achievementsModalOpen;
+        mode !== GAME_STATES.MENU ||
+        audioModalOpen ||
+        achievementsModalOpen ||
+        resetConfirmModalOpen;
       const hidePause =
         mode !== GAME_STATES.PAUSED ||
         controlsModalOpen ||
         audioModalOpen ||
-        achievementsModalOpen;
+        achievementsModalOpen ||
+        resetConfirmModalOpen;
       const hideVictory = mode !== GAME_STATES.VICTORY;
       const hideFailure = mode !== GAME_STATES.FAILURE;
       const hideControls = !controlsModalOpen;
       const hideAudio = !audioModalOpen;
       const hideAchievements = !achievementsModalOpen;
+      const hideResetConfirm = !resetConfirmModalOpen;
 
       els.menuOverlay.classList.toggle('hidden', hideMenu);
       els.pauseOverlay.classList.toggle('hidden', hidePause);
@@ -188,6 +204,7 @@ function createUiController(els, state, audio) {
       els.quickControlsOverlay.classList.toggle('hidden', hideControls);
       els.audioOverlay.classList.toggle('hidden', hideAudio);
       els.achievementsOverlay.classList.toggle('hidden', hideAchievements);
+      els.resetConfirmOverlay.classList.toggle('hidden', hideResetConfirm);
 
       els.menuOverlay.setAttribute('aria-hidden', String(hideMenu));
       els.pauseOverlay.setAttribute('aria-hidden', String(hidePause));
@@ -196,6 +213,7 @@ function createUiController(els, state, audio) {
       els.quickControlsOverlay.setAttribute('aria-hidden', String(hideControls));
       els.audioOverlay.setAttribute('aria-hidden', String(hideAudio));
       els.achievementsOverlay.setAttribute('aria-hidden', String(hideAchievements));
+      els.resetConfirmOverlay.setAttribute('aria-hidden', String(hideResetConfirm));
 
       const showHud = mode === GAME_STATES.PLAYING || mode === GAME_STATES.PAUSED;
       els.hud.classList.toggle('hidden', !showHud);
@@ -208,19 +226,35 @@ function createUiController(els, state, audio) {
       if (mode === GAME_STATES.VICTORY) {
         const hasNext = currentState.hasNextLevel();
         const campaign = currentState.getCampaignSummary();
+        const ach = currentState.achievements?.getSummary();
+        const isCampaignFinal = !hasNext;
+
+        els.victoryCard.classList.toggle('campaign-complete', isCampaignFinal);
+        els.victoryEyebrow.textContent = isCampaignFinal
+          ? 'Campaign Complete · All Sectors Stabilized'
+          : 'Extraction Beacon Reached';
+        els.victoryTitle.textContent = isCampaignFinal
+          ? 'Glacier Expedition Mastered'
+          : 'Level Complete';
+
         els.btnNextLevel.textContent = hasNext
           ? `Next: Level ${LEVELS[currentState.levelIndex + 1].code}`
-          : 'Replay From Level 01';
-        els.victorySummary.textContent =
-          level.id === 2
-            ? 'Level 02 complete! Both alpine bridge lanes stabilized and crossed.'
-            : hasNext
-              ? `Level ${level.code} (${level.name}) complete.`
-              : 'All campaign sectors cleared with dual-gimbal stabilization active.';
+          : 'Replay Campaign (Level 01)';
+        els.btnVictoryRestart.textContent = `Replay Level ${level.code}`;
+        els.victorySummary.textContent = isCampaignFinal
+          ? 'Congratulations! You stabilized both alpine gyroscope sectors and mastered the dual-lane chasm.'
+          : `Level ${level.code} (${level.name}) complete. Level 02 is now unlocked!`;
         els.victoryScore.textContent = String(currentState.lastVictoryScore);
         els.victoryStability.textContent = `${stabilityPct}%`;
         els.victoryTime.textContent = `${currentState.elapsedTime.toFixed(1)}s`;
         els.victoryCampaign.textContent = `Campaign: ${campaign.clearedCount} / ${campaign.totalLevels} Cleared · Total Score: ${campaign.totalScore}`;
+
+        if (isCampaignFinal && ach) {
+          els.victoryMasteryLine.textContent = `Achievements: ${ach.unlockedCount} / ${ach.totalCount} · Mastery Rewards: +${ach.totalRewardPoints} pts (${ach.rank})`;
+          els.victoryMasteryLine.classList.remove('hidden');
+        } else {
+          els.victoryMasteryLine.classList.add('hidden');
+        }
 
         if (currentState.newlyUnlockedLevel) {
           const nextLvl = LEVELS[currentState.newlyUnlockedLevel - 1];
@@ -255,13 +289,17 @@ function createUiController(els, state, audio) {
 
       const prevAudioModal = lastAudioModal;
       const prevAchievementsModal = lastAchievementsModal;
+      const prevResetModal = lastResetModal;
       lastMode = mode;
       lastControlsModal = controlsModalOpen;
       lastAudioModal = audioModalOpen;
       lastAchievementsModal = achievementsModalOpen;
+      lastResetModal = resetConfirmModalOpen;
 
       // Move keyboard focus cleanly when dialogs or game-state overlays open
-      if (achievementsModalOpen) {
+      if (resetConfirmModalOpen) {
+        els.btnCancelReset?.focus({ preventScroll: true });
+      } else if (achievementsModalOpen) {
         els.btnCloseAchievements?.focus({ preventScroll: true });
       } else if (audioModalOpen) {
         els.btnCloseAudio?.focus({ preventScroll: true });
@@ -269,8 +307,16 @@ function createUiController(els, state, audio) {
         els.btnCloseQuickControls?.focus({ preventScroll: true });
       } else if (mode === GAME_STATES.PAUSED) {
         els.btnResume?.focus({ preventScroll: true });
-      } else if (mode === GAME_STATES.MENU && (prevAudioModal || prevAchievementsModal)) {
-        (prevAchievementsModal ? els.btnMenuAchievements : els.btnMenuAudio)?.focus({
+      } else if (
+        mode === GAME_STATES.MENU &&
+        (prevAudioModal || prevAchievementsModal || prevResetModal)
+      ) {
+        (prevResetModal
+          ? els.btnResetCampaign
+          : prevAchievementsModal
+            ? els.btnMenuAchievements
+            : els.btnMenuAudio
+        )?.focus({
           preventScroll: true,
         });
       } else if (mode === GAME_STATES.VICTORY) {
@@ -490,6 +536,12 @@ function createUiController(els, state, audio) {
           ? ` · Mastery: +${achSummary.totalRewardPoints} pts (${achSummary.rank})`
           : '';
       els.campaignSummary.textContent = `Campaign Progress: ${campaign.clearedCount} / ${campaign.totalLevels} Sectors Cleared · Total Score: ${campaign.totalScore}${masterySuffix}`;
+      els.btnStart.textContent =
+        campaign.clearedCount >= campaign.totalLevels
+          ? 'Play Campaign'
+          : campaign.unlockedLevel > 1
+            ? 'Continue (Level 02)'
+            : 'Start Game';
 
       els.levelButtons.forEach((btn, idx) => {
         if (!btn) return;
@@ -682,6 +734,7 @@ function createUiController(els, state, audio) {
   els.btnMenuAudio.addEventListener('click', () => {
     unlockAndClick();
     state.achievementsModalOpen = false;
+    state.resetConfirmModalOpen = false;
     state.audioModalOpen = true;
     els.btnMenuAudio.blur();
   });
@@ -689,8 +742,28 @@ function createUiController(els, state, audio) {
   els.btnMenuAchievements.addEventListener('click', () => {
     unlockAndClick();
     state.audioModalOpen = false;
+    state.resetConfirmModalOpen = false;
     state.achievementsModalOpen = true;
     els.btnMenuAchievements.blur();
+  });
+
+  els.btnResetCampaign.addEventListener('click', () => {
+    unlockAndClick();
+    state.audioModalOpen = false;
+    state.achievementsModalOpen = false;
+    state.resetConfirmModalOpen = true;
+    els.btnResetCampaign.blur();
+  });
+
+  els.btnCancelReset.addEventListener('click', () => {
+    unlockAndClick();
+    state.resetConfirmModalOpen = false;
+  });
+
+  els.btnConfirmReset.addEventListener('click', () => {
+    unlockAndClick();
+    state.resetCampaign();
+    els.btnStart?.focus({ preventScroll: true });
   });
 
   els.difficultyButtons.forEach((btn) => {

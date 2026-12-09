@@ -737,6 +737,18 @@ input[type='range']:focus-visible {
   border-color: var(--border-frost);
 }
 
+.btn-danger {
+  background: rgba(159, 18, 57, 0.72);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #ffe4e6;
+}
+
+.btn-danger:hover {
+  background: rgba(190, 18, 60, 0.9);
+  border-color: #fb7185;
+  box-shadow: 0 8px 22px rgba(225, 29, 72, 0.34);
+}
+
 /* Controls & Instructions Panel */
 .controls-panel {
   border-radius: 12px;
@@ -880,7 +892,7 @@ kbd {
 /* Level Selection Pills on Title Screen */
 .level-select-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 10px;
   margin-bottom: 16px;
 }
@@ -1419,6 +1431,26 @@ kbd {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+.victory-card.campaign-complete {
+  border-color: rgba(251, 191, 36, 0.55);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.7),
+    0 0 44px rgba(94, 252, 232, 0.22),
+    inset 0 1px 0 rgba(254, 240, 138, 0.25);
+}
+
+.victory-mastery-line {
+  margin: -4px 0 12px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #fde68a;
+}
+
+.reset-confirm-card {
+  max-width: 430px;
 }
 
 @media (max-width: 720px) {

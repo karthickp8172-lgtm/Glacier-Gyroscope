@@ -202,6 +202,7 @@ export class GameState {
     this.controlsModalOpen = false;
     this.audioModalOpen = false;
     this.achievementsModalOpen = false;
+    this.resetConfirmModalOpen = false;
     this.menuControlsExpanded = true;
     this.tutorial = {
       enabled: false,
@@ -556,6 +557,7 @@ export class GameState {
     this.controlsModalOpen = false;
     this.audioModalOpen = false;
     this.achievementsModalOpen = false;
+    this.resetConfirmModalOpen = false;
     this.loadLevel(levelIndex);
     this.mode = GAME_STATES.PLAYING;
   }
@@ -567,6 +569,7 @@ export class GameState {
     this.controlsModalOpen = false;
     this.audioModalOpen = false;
     this.achievementsModalOpen = false;
+    this.resetConfirmModalOpen = false;
     this.loadLevel(this.levelIndex);
     this.mode = GAME_STATES.PLAYING;
   }
@@ -589,6 +592,23 @@ export class GameState {
     this.controlsModalOpen = false;
     this.audioModalOpen = false;
     this.achievementsModalOpen = false;
+    this.resetConfirmModalOpen = false;
+    this.loadLevel(0);
+    this.mode = GAME_STATES.MENU;
+  }
+
+  /**
+   * Clears campaign unlocks, best records, and achievements while preserving audio/accessibility settings.
+   */
+  resetCampaign() {
+    this.unlockedLevel = 1;
+    this.completedLevels = {};
+    this.lastVictoryScore = 0;
+    this.newlyUnlockedLevel = null;
+    this.newlyUnlockedAchievements = [];
+    saveCampaignProgress(this.unlockedLevel, this.completedLevels);
+    this.achievements.reset();
+    this.resetConfirmModalOpen = false;
     this.loadLevel(0);
     this.mode = GAME_STATES.MENU;
   }
