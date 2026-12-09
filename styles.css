@@ -5,9 +5,9 @@
   --bg-card: rgba(11, 29, 49, 0.78);
   --border-frost: rgba(145, 226, 255, 0.22);
   --border-strong: rgba(124, 232, 255, 0.48);
-  --text-primary: #eaf7ff;
-  --text-secondary: #9ec5dc;
-  --text-muted: #6c96b2;
+  --text-primary: #f0f9ff;
+  --text-secondary: #bae0f4;
+  --text-muted: #93bed9;
   --cyan: #6ce5ff;
   --cyan-bright: #b6f5ff;
   --ice-blue: #38bdf8;
@@ -67,6 +67,7 @@ body {
   width: 100%;
   height: 100%;
   cursor: crosshair;
+  touch-action: none;
 }
 
 /* Utilities */
@@ -697,8 +698,10 @@ body {
 .level-pill:focus-visible,
 .diff-pill:focus-visible,
 .tutorial-btn:focus-visible,
+button:focus-visible,
 input[type='range']:focus-visible {
-  outline: 2px solid var(--cyan-bright);
+  outline: 2.5px solid #ffffff;
+  box-shadow: 0 0 0 4px rgba(108, 229, 255, 0.55);
   outline-offset: 2px;
 }
 
@@ -1424,21 +1427,157 @@ kbd {
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1060px) {
   .hud-objective-card {
     display: none;
   }
+
+  .hud-card {
+    padding: 6px 9px;
+  }
 }
 
-@media (max-width: 720px) {
-  .controls-grid,
-  .level-select-row,
-  .stats-row-3 {
-    grid-template-columns: 1fr;
-    gap: 10px;
+@media (max-width: 820px) {
+  #app {
+    padding: 4px;
   }
 
-  .hud-env-card {
+  #stage-wrapper {
+    width: min(calc(100vw - 8px), calc((100dvh - 8px) * 16 / 9));
+    border-radius: 10px;
+  }
+
+  .hud {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .hud-env-card,
+  .hud-gyro-card .gyro-rings-row {
     display: none;
+  }
+
+  .hud-gyro-card,
+  .hud-stability-card {
+    min-width: 112px;
+  }
+
+  .icon-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 0.78rem;
+  }
+
+  .tutorial-panel {
+    width: min(310px, calc(100% - 16px));
+    padding: 9px 11px;
+  }
+}
+
+@media (max-width: 620px) {
+  #app {
+    padding: 0;
+  }
+
+  #stage-wrapper {
+    width: min(100vw, calc(100dvh * 16 / 9));
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+
+  .hud-group {
+    gap: 4px;
+  }
+
+  .hud-card {
+    padding: 4px 7px;
+    border-radius: 8px;
+  }
+
+  .hud-label {
+    font-size: 0.52rem;
+  }
+
+  .hud-value {
+    font-size: 0.68rem;
+  }
+
+  .hud-gyro-card {
+    min-width: 88px;
+  }
+
+  .hud-stability-card {
+    min-width: 96px;
+  }
+
+  .lanes-strip,
+  .vis-badge {
+    display: none;
+  }
+
+  .icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    font-size: 0.7rem;
+  }
+
+  .controls-grid,
+  .level-select-row,
+  .difficulty-pills,
+  .stats-row-3 {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .overlay {
+    padding: 8px;
+  }
+
+  .overlay-card {
+    padding: 14px;
+    border-radius: 12px;
+  }
+}
+
+@media (max-height: 580px) {
+  .overlay {
+    padding: 6px;
+  }
+
+  .overlay-card {
+    padding: 12px 16px;
+    max-height: calc(100% - 6px);
+  }
+
+  .menu-actions {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .btn {
+    padding: 8px 14px;
+    font-size: 0.85rem;
+  }
+}
+
+/* Reduced Motion Accessibility (System Preference or In-Game Toggle) */
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crest-ring-a,
+  .crest-ring-b,
+  .achievement-toast,
+  .btn::before {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

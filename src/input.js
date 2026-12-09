@@ -17,6 +17,7 @@ export class InputManager {
     this.canvas = canvas;
     this.keysDown = new Set();
     this.keysJustPressed = new Set();
+    this.gameplayCapture = false;
 
     this.pointer = {
       x: GAME_CONFIG.canvas.width * 0.5,
@@ -35,6 +36,9 @@ export class InputManager {
     this._onMouseDown = this._handleMouseDown.bind(this);
     this._onMouseUp = this._handleMouseUp.bind(this);
     this._onWheel = this._handleWheel.bind(this);
+    this._onTouchStart = this._handleTouchStart.bind(this);
+    this._onTouchMove = this._handleTouchMove.bind(this);
+    this._onTouchEnd = this._handleTouchEnd.bind(this);
 
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
@@ -44,11 +48,23 @@ export class InputManager {
     this.canvas.addEventListener('mouseleave', this._onMouseLeave);
     this.canvas.addEventListener('mousedown', this._onMouseDown);
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
+    this.canvas.addEventListener('touchstart', this._onTouchStart, { passive: false });
+    this.canvas.addEventListener('touchmove', this._onTouchMove, { passive: false });
+    window.addEventListener('touchend', this._onTouchEnd);
+    window.addEventListener('touchcancel', this._onTouchEnd);
     window.addEventListener('mouseup', this._onMouseUp);
   }
 
+  setGameplayCapture(active) {
+    this.gameplayCapture = Boolean(active);
+  }
+
   _handleKeyDown(event) {
-    if (PREVENT_DEFAULT_KEYS.has(event.code)) {
+    const activeTag = document.activeElement?.tagName;
+    const uiControlFocused =
+      activeTag === 'BUTTON' || activeTag === 'INPUT' || activeTag === 'SELECT';
+
+    if (this.gameplayCapture && !uiControlFocused && PREVENT_DEFAULT_KEYS.has(event.code)) {
       event.preventDefault();
     }
 
@@ -110,6 +126,28 @@ export class InputManager {
     event.preventDefault();
     this._updatePointerCoords(event);
     this.pointer.wheelDelta += Math.sign(event.deltaY);
+  }
+
+  _handleTouchStart(event) {
+    if (!event.touches || event.touches.length === 0) return;
+    if (this.gameplayCapture) {
+      event.preventDefault();
+    }
+    this._updatePointerCoords(event.touches[0]);
+    this.pointer.down = true;
+    this.pointer.justClicked = true;
+  }
+
+  _handleTouchMove(event) {
+    if (!event.touches || event.touches.length === 0) return;
+    if (this.gameplayCapture) {
+      event.preventDefault();
+    }
+    this._updatePointerCoords(event.touches[0]);
+  }
+
+  _handleTouchEnd() {
+    this.pointer.down = false;
   }
 
   isDown(code) {
@@ -203,6 +241,10 @@ export class InputManager {
     this.canvas.removeEventListener('mouseleave', this._onMouseLeave);
     this.canvas.removeEventListener('mousedown', this._onMouseDown);
     this.canvas.removeEventListener('wheel', this._onWheel);
+    this.canvas.removeEventListener('touchstart', this._onTouchStart);
+    this.canvas.removeEventListener('touchmove', this._onTouchMove);
+    window.removeEventListener('touchend', this._onTouchEnd);
+    window.removeEventListener('touchcancel', this._onTouchEnd);
     window.removeEventListener('mouseup', this._onMouseUp);
   }
 }

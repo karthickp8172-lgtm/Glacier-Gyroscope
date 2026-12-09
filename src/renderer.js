@@ -89,6 +89,8 @@ export class Renderer {
   _drawSkyAndAurora(ctx, state) {
     const { width, height } = GAME_CONFIG.canvas;
     const { theme } = GAME_CONFIG;
+    const reducedMotion =
+      typeof state.isReducedMotion === 'function' && state.isReducedMotion();
 
     const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
     skyGrad.addColorStop(0, theme.skyTop);
@@ -97,9 +99,11 @@ export class Renderer {
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Twinkling stars
+    // Twinkling stars (steady when reduced motion is enabled)
     for (const star of state.stars) {
-      const twinkle = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(state.ambientTime * 1.8 + star.twinkleOffset));
+      const twinkle = reducedMotion
+        ? 0.65
+        : 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(state.ambientTime * 1.8 + star.twinkleOffset));
       ctx.fillStyle = `rgba(210, 245, 255, ${twinkle.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
@@ -108,7 +112,7 @@ export class Renderer {
 
     // Soft aurora ribbons
     ctx.save();
-    const t = state.ambientTime * 0.45;
+    const t = reducedMotion ? 0 : state.ambientTime * 0.45;
     for (let band = 0; band < 2; band += 1) {
       ctx.beginPath();
       const baseY = 125 + band * 55;
@@ -1776,9 +1780,11 @@ export class Renderer {
 
     const env = state.environment.getSummary();
     const { width, height } = GAME_CONFIG.canvas;
+    const reducedMotion =
+      typeof state.isReducedMotion === 'function' && state.isReducedMotion();
 
-    // Subtle edge pulse when a jolt or cornice shear impacts
-    if ((state.impactFlash || 0) > 0.02) {
+    // Subtle edge pulse when a jolt or cornice shear impacts (skipped under reduced motion)
+    if (!reducedMotion && (state.impactFlash || 0) > 0.02) {
       ctx.save();
       const edgeGrad = ctx.createRadialGradient(
         width * 0.5,

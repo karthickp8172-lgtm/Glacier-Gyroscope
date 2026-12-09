@@ -89,7 +89,8 @@ export class GyroscopeAssembly {
     if (dt <= 0) return;
 
     const cfg = this.config;
-    const scale = control.precision ? cfg.precisionMultiplier : 1;
+    const sens = clamp(control.sensitivityScale ?? 1, 0.4, 2.2);
+    const scale = (control.precision ? cfg.precisionMultiplier : 1) * sens;
 
     const outerAxis = clamp(control.outerAxis || 0, -1, 1);
     const innerAxis = clamp(control.innerAxis || 0, -1, 1);

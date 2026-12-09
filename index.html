@@ -247,7 +247,7 @@
       </section>
 
       <!-- Pause Overlay -->
-      <section id="pause-overlay" class="overlay hidden" aria-label="Pause Menu">
+      <section id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Pause Menu">
         <div class="overlay-card compact-card">
           <span class="eyebrow">Simulation Suspended</span>
           <h2 class="overlay-title">Paused</h2>
@@ -256,7 +256,7 @@
             <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
             <button id="btn-pause-restart" class="btn btn-secondary" type="button">Restart Sector</button>
             <button id="btn-pause-tutorial" class="btn btn-ghost" type="button">Replay Tutorial</button>
-            <button id="btn-pause-audio" class="btn btn-ghost" type="button">Audio Settings</button>
+            <button id="btn-pause-audio" class="btn btn-ghost" type="button">Audio &amp; FX Settings</button>
             <button id="btn-pause-controls" class="btn btn-ghost" type="button">Controls &amp; Instructions</button>
             <button id="btn-pause-menu" class="btn btn-ghost" type="button">Return to Menu</button>
           </div>
@@ -264,7 +264,7 @@
       </section>
 
       <!-- Victory Overlay -->
-      <section id="victory-overlay" class="overlay hidden" aria-label="Level Complete">
+      <section id="victory-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Level Complete">
         <div class="overlay-card compact-card victory-card">
           <span class="eyebrow accent-cyan">Extraction Beacon Reached</span>
           <h2 class="overlay-title">Level Complete</h2>
@@ -301,7 +301,7 @@
       </section>
 
       <!-- Failure Overlay -->
-      <section id="failure-overlay" class="overlay hidden" aria-label="Sector Failed">
+      <section id="failure-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Sector Failed">
         <div class="overlay-card compact-card failure-card">
           <span class="eyebrow accent-danger">Expedition Lost</span>
           <h2 class="overlay-title">Traversal Failed</h2>
@@ -319,7 +319,7 @@
       </section>
 
       <!-- Quick Controls Modal (accessible during gameplay/pause) -->
-      <section id="quick-controls-overlay" class="overlay hidden" aria-label="Controls Reference">
+      <section id="quick-controls-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Controls Reference">
         <div class="overlay-card compact-card controls-modal-card">
           <span class="eyebrow">Field Manual</span>
           <h2 class="overlay-title">Controls &amp; Instructions</h2>
@@ -360,12 +360,12 @@
       </section>
 
       <!-- Audio & Visual Accessibility Settings Modal -->
-      <section id="audio-overlay" class="overlay hidden" aria-label="Audio and Visual Settings">
+      <section id="audio-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Audio and Accessibility Settings">
         <div class="overlay-card compact-card audio-modal-card">
           <span class="eyebrow">Soundscape &amp; Accessibility</span>
           <h2 class="overlay-title">Audio &amp; FX Settings</h2>
           <p class="overlay-desc">
-            Adjust alpine ambience, sound effects, and screen shake intensity. Preferences save automatically.
+            Adjust audio levels, gimbal sensitivity, screen shake, and reduced motion. Preferences save automatically.
           </p>
 
           <div class="audio-controls-list">
@@ -385,6 +385,14 @@
               <input id="slider-sfx-vol" type="range" min="0" max="100" value="85" />
             </label>
 
+            <label class="audio-slider-row" for="slider-control-sens">
+              <div class="audio-slider-header">
+                <span>Gimbal Control Sensitivity</span>
+                <span id="val-control-sens" class="mono">100%</span>
+              </div>
+              <input id="slider-control-sens" type="range" min="50" max="180" step="5" value="100" />
+            </label>
+
             <div class="audio-slider-row">
               <div class="audio-slider-header">
                 <span>Screen Shake Intensity</span>
@@ -399,6 +407,9 @@
           </div>
 
           <div class="overlay-actions">
+            <button id="btn-reduced-motion" class="btn btn-secondary" type="button" aria-pressed="false">
+              Reduced Motion: Off
+            </button>
             <button id="btn-audio-mute" class="btn btn-secondary" type="button">Mute Audio</button>
             <button id="btn-close-audio" class="btn btn-primary" type="button">Done</button>
           </div>
@@ -406,7 +417,7 @@
       </section>
 
       <!-- Dedicated Achievements & Mastery Rewards Modal -->
-      <section id="achievements-overlay" class="overlay hidden" aria-label="Achievements & Rewards">
+      <section id="achievements-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Achievements and Rewards">
         <div class="overlay-card achievements-modal-card">
           <div class="achievements-modal-header">
             <div>

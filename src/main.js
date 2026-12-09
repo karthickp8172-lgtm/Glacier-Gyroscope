@@ -98,12 +98,15 @@ function getElements() {
     valMasterVol: document.getElementById('val-master-vol'),
     sliderSfxVol: document.getElementById('slider-sfx-vol'),
     valSfxVol: document.getElementById('val-sfx-vol'),
+    sliderControlSens: document.getElementById('slider-control-sens'),
+    valControlSens: document.getElementById('val-control-sens'),
     valShakeMode: document.getElementById('val-shake-mode'),
     shakeButtons: [
       document.getElementById('btn-shake-off'),
       document.getElementById('btn-shake-reduced'),
       document.getElementById('btn-shake-full'),
     ],
+    btnReducedMotion: document.getElementById('btn-reduced-motion'),
     btnAudioMute: document.getElementById('btn-audio-mute'),
     btnCloseAudio: document.getElementById('btn-close-audio'),
 
@@ -140,6 +143,8 @@ function createUiController(els, state, audio) {
   let lastToastKey = null;
   let lastAudioKey = null;
   let lastShakeKey = null;
+  let lastControlSensKey = null;
+  let lastReducedMotionKey = null;
   let lastControlsModal = null;
   let lastAudioModal = null;
   let lastAchievementsModal = null;
@@ -248,10 +253,35 @@ function createUiController(els, state, audio) {
           'Align both gimbal rings with Q/E and Z/C to stabilize bridges before crossing.';
       }
 
+      const prevAudioModal = lastAudioModal;
+      const prevAchievementsModal = lastAchievementsModal;
       lastMode = mode;
       lastControlsModal = controlsModalOpen;
       lastAudioModal = audioModalOpen;
       lastAchievementsModal = achievementsModalOpen;
+
+      // Move keyboard focus cleanly when dialogs or game-state overlays open
+      if (achievementsModalOpen) {
+        els.btnCloseAchievements?.focus({ preventScroll: true });
+      } else if (audioModalOpen) {
+        els.btnCloseAudio?.focus({ preventScroll: true });
+      } else if (controlsModalOpen) {
+        els.btnCloseQuickControls?.focus({ preventScroll: true });
+      } else if (mode === GAME_STATES.PAUSED) {
+        els.btnResume?.focus({ preventScroll: true });
+      } else if (mode === GAME_STATES.MENU && (prevAudioModal || prevAchievementsModal)) {
+        (prevAchievementsModal ? els.btnMenuAchievements : els.btnMenuAudio)?.focus({
+          preventScroll: true,
+        });
+      } else if (mode === GAME_STATES.VICTORY) {
+        els.btnNextLevel?.focus({ preventScroll: true });
+      } else if (mode === GAME_STATES.FAILURE) {
+        els.btnFailureRestart?.focus({ preventScroll: true });
+      } else if (mode === GAME_STATES.PLAYING) {
+        if (document.activeElement && document.activeElement !== document.body) {
+          document.activeElement.blur();
+        }
+      }
     }
 
     if (menuControlsExpanded !== lastMenuControlsExpanded) {
@@ -463,13 +493,13 @@ function createUiController(els, state, audio) {
 
       els.difficultyButtons.forEach((btn) => {
     if (!btn) return;
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
       unlockAndClick();
       const diffId = btn.dataset.difficulty;
       if (diffId && DIFFICULTY_PRESETS[diffId]) {
         state.setDifficulty(diffId);
       }
-      btn.blur();
+      if (e.detail > 0) btn.blur();
     });
   });
 
@@ -616,6 +646,30 @@ function createUiController(els, state, audio) {
       });
       lastShakeKey = shakeMode;
     }
+
+    const sensPct = Math.round(
+      (typeof currentState.getControlSensitivity === 'function'
+        ? currentState.getControlSensitivity()
+        : 1) * 100
+    );
+    if (sensPct !== lastControlSensKey) {
+      els.sliderControlSens.value = String(sensPct);
+      els.valControlSens.textContent = `${sensPct}%`;
+      lastControlSensKey = sensPct;
+    }
+
+    const reducedMotion =
+      typeof currentState.isReducedMotion === 'function'
+        ? currentState.isReducedMotion()
+        : false;
+    if (reducedMotion !== lastReducedMotionKey) {
+      document.body.dataset.reducedMotion = String(reducedMotion);
+      els.btnReducedMotion.textContent = reducedMotion
+        ? 'Reduced Motion: On'
+        : 'Reduced Motion: Off';
+      els.btnReducedMotion.setAttribute('aria-pressed', String(reducedMotion));
+      lastReducedMotionKey = reducedMotion;
+    }
   }
 
   const unlockAndClick = () => {
@@ -653,13 +707,13 @@ function createUiController(els, state, audio) {
 
   els.difficultyButtons.forEach((btn) => {
     if (!btn) return;
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
       unlockAndClick();
       const diffId = btn.dataset.difficulty;
       if (diffId && DIFFICULTY_PRESETS[diffId]) {
         state.setDifficulty(diffId);
       }
-      btn.blur();
+      if (e.detail > 0) btn.blur();
     });
   });
 
@@ -775,14 +829,25 @@ function createUiController(els, state, audio) {
 
   els.shakeButtons.forEach((btn) => {
     if (!btn) return;
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
       unlockAndClick();
       const mode = btn.dataset.shake;
       if (mode && SHAKE_PRESETS[mode]) {
         state.setShakeIntensity(mode);
       }
-      btn.blur();
+      if (e.detail > 0) btn.blur();
     });
+  });
+
+  els.sliderControlSens.addEventListener('input', (e) => {
+    audio.unlock();
+    state.setControlSensitivity(Number(e.target.value) / 100);
+  });
+
+  els.btnReducedMotion.addEventListener('click', (e) => {
+    unlockAndClick();
+    state.setReducedMotion(!state.isReducedMotion());
+    if (e.detail > 0) els.btnReducedMotion.blur();
   });
 
   els.btnCloseAudio.addEventListener('click', () => {
@@ -845,6 +910,7 @@ function bootstrap() {
 
   const handleResize = () => renderer.resize();
   window.addEventListener('resize', handleResize);
+  window.addEventListener('orientationchange', handleResize);
   if (typeof ResizeObserver !== 'undefined') {
     const observer = new ResizeObserver(handleResize);
     observer.observe(els.stageWrapper);

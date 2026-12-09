@@ -59,18 +59,40 @@ const DIFFICULTY_STORAGE_KEY = 'glacier_gyroscope_difficulty_v1';
 const VISUAL_STORAGE_KEY = 'glacier_gyroscope_visual_v1';
 
 function loadVisualSettings() {
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const defaults = {
+    shakeIntensity: prefersReduced ? 'off' : 'full',
+    reducedMotion: Boolean(prefersReduced),
+    controlSensitivity: 1.0,
+  };
+
   try {
     const raw = window.localStorage?.getItem(VISUAL_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && SHAKE_PRESETS[parsed.shakeIntensity]) {
-        return { shakeIntensity: parsed.shakeIntensity };
+      if (parsed && typeof parsed === 'object') {
+        const shakeIntensity = SHAKE_PRESETS[parsed.shakeIntensity]
+          ? parsed.shakeIntensity
+          : defaults.shakeIntensity;
+        const reducedMotion =
+          typeof parsed.reducedMotion === 'boolean'
+            ? parsed.reducedMotion
+            : defaults.reducedMotion;
+        const rawSens = Number(parsed.controlSensitivity);
+        const controlSensitivity = Number.isFinite(rawSens)
+          ? Math.max(0.5, Math.min(1.8, Number(rawSens.toFixed(2))))
+          : defaults.controlSensitivity;
+        return { shakeIntensity, reducedMotion, controlSensitivity };
       }
     }
   } catch {
     // Ignore storage errors in restricted environments
   }
-  return { shakeIntensity: 'full' };
+  return defaults;
 }
 
 function saveVisualSettings(settings) {
@@ -429,7 +451,36 @@ export class GameState {
     return DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.standard;
   }
 
+  isReducedMotion() {
+    return Boolean(this.visualSettings?.reducedMotion);
+  }
+
+  setReducedMotion(enabled) {
+    this.visualSettings = {
+      ...this.visualSettings,
+      reducedMotion: Boolean(enabled),
+    };
+    saveVisualSettings(this.visualSettings);
+  }
+
+  getControlSensitivity() {
+    const val = Number(this.visualSettings?.controlSensitivity);
+    return Number.isFinite(val) ? Math.max(0.5, Math.min(1.8, val)) : 1.0;
+  }
+
+  setControlSensitivity(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return;
+    const clamped = Math.max(0.5, Math.min(1.8, Number(num.toFixed(2))));
+    this.visualSettings = {
+      ...this.visualSettings,
+      controlSensitivity: clamped,
+    };
+    saveVisualSettings(this.visualSettings);
+  }
+
   getShakeScale() {
+    if (this.isReducedMotion()) return 0;
     const preset = SHAKE_PRESETS[this.visualSettings?.shakeIntensity] || SHAKE_PRESETS.full;
     return preset.scale;
   }

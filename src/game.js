@@ -53,6 +53,13 @@ export class GameEngine {
     this._lastTimestamp = timestamp;
     const dt = Math.min(Math.max(rawDt, 0), GAME_CONFIG.physics.maxDeltaSeconds);
 
+    const activePlay =
+      this.state.mode === GAME_STATES.PLAYING &&
+      !this.state.controlsModalOpen &&
+      !this.state.audioModalOpen &&
+      !this.state.achievementsModalOpen;
+    this.input.setGameplayCapture(activePlay);
+
     this._handleGlobalInputs();
     this._update(dt);
     this._syncContinuousAudio();
@@ -356,12 +363,23 @@ export class GameEngine {
     const outerAxis = input.getOuterGyroAxis();
     const innerAxis = input.getInnerGyroAxis();
     const precision = input.isPrecisionModifierDown();
+    const sensitivityScale =
+      typeof state.getControlSensitivity === 'function'
+        ? state.getControlSensitivity()
+        : 1;
 
     state.gyroscopes.forEach((gyro, index) => {
       const wasAligned = gyro.isAligned;
       const control =
         index === state.activeGyroIndex
-          ? { outerAxis, innerAxis, mouseOuterDelta, mouseInnerDelta, precision }
+          ? {
+              outerAxis,
+              innerAxis,
+              mouseOuterDelta,
+              mouseInnerDelta,
+              precision,
+              sensitivityScale,
+            }
           : {};
 
       gyro.update(dt, control);
