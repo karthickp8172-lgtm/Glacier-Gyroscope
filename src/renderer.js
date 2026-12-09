@@ -67,11 +67,13 @@ export class Renderer {
     this._drawCornices(ctx, state);
     this._drawGyroscopes(ctx, state);
     this._drawPlatforms(ctx, state);
+    this._drawCheckpoints(ctx, state);
     this._drawGoalBeacon(ctx, state);
     this._drawPlayer(ctx, state);
     this._drawParticles(ctx, state);
     this._drawSpotlight(ctx, state);
     this._drawEnvironmentalFeedback(ctx, state);
+    this._drawCheckpointAndRecoveryOverlay(ctx, state);
     this._drawPointerReticle(ctx, state);
 
     ctx.restore();
@@ -888,6 +890,68 @@ export class Renderer {
     ctx.restore();
   }
 
+  _drawCheckpoints(ctx, state) {
+    const checkpoints = state.checkpoints;
+    if (!checkpoints || checkpoints.length === 0) return;
+
+    for (const cp of checkpoints) {
+      const cx = cp.x + cp.width * 0.5;
+      const baseY = cp.y + cp.height;
+      const active = Boolean(cp.activated);
+      const pulse = 0.5 + 0.5 * Math.sin(state.ambientTime * 3.2);
+
+      ctx.save();
+
+      // Activation shockwave ring
+      if (cp.activatePulse > 0) {
+        const ringR = 18 + (1 - cp.activatePulse) * 64;
+        ctx.strokeStyle = `rgba(94, 252, 232, ${(cp.activatePulse * 0.9).toFixed(3)})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(cx, cp.y + 24, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Base anchor pad
+      ctx.fillStyle = active ? '#134e4a' : '#13314d';
+      ctx.strokeStyle = active ? '#5efce8' : 'rgba(158, 197, 220, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(cp.x + 2, baseY - 8, cp.width - 4, 8, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Vertical beacon rod
+      ctx.fillStyle = active ? '#2dd4bf' : '#335d82';
+      ctx.fillRect(cx - 2.5, cp.y + 18, 5, cp.height - 26);
+
+      // Orbiting crystal diamond
+      const coreY = cp.y + 16 + (active ? Math.sin(state.ambientTime * 3) * 3 : 0);
+      if (active) {
+        ctx.fillStyle = `rgba(94, 252, 232, ${(0.18 + pulse * 0.14).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(cx, coreY, 14 + pulse * 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = active ? '#5efce8' : '#8ec6e6';
+      ctx.beginPath();
+      ctx.moveTo(cx, coreY - 9);
+      ctx.lineTo(cx + 7, coreY);
+      ctx.lineTo(cx, coreY + 9);
+      ctx.lineTo(cx - 7, coreY);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = active ? 'rgba(94, 252, 232, 0.95)' : 'rgba(182, 224, 248, 0.72)';
+      ctx.fillText(active ? 'CP SAVED' : 'CP', cx, cp.y - 4);
+
+      ctx.restore();
+    }
+  }
+
   _drawGoalBeacon(ctx, state) {
     const { goal } = state.level;
     const { theme } = GAME_CONFIG;
@@ -1636,6 +1700,79 @@ export class Renderer {
       ctx.fillStyle = isWarning ? '#fbbf24' : '#fb7185';
       ctx.fillRect(bx + 14, by + 23, (boxW - 28) * fillRatio, 4);
 
+      ctx.restore();
+    }
+  }
+
+  _drawCheckpointAndRecoveryOverlay(ctx, state) {
+    const { width, height } = GAME_CONFIG.canvas;
+
+    // Floating checkpoint-saved confirmation banner
+    if (state.mode === GAME_STATES.PLAYING && state.checkpointBanner.timer > 0) {
+      const alpha = Math.min(1, state.checkpointBanner.timer * 1.4);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const boxW = 280;
+      const boxH = 30;
+      const bx = width * 0.5 - boxW * 0.5;
+      const by = 124;
+
+      ctx.fillStyle = 'rgba(7, 46, 44, 0.88)';
+      ctx.strokeStyle = '#5efce8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, boxW, boxH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#9bfef2';
+      ctx.fillText(
+        `✓ CHECKPOINT SAVED · ${state.checkpointBanner.label.toUpperCase()}`,
+        width * 0.5,
+        by + 19
+      );
+      ctx.restore();
+    }
+
+    // Short icy recovery transition veil & banner
+    const rec = state.recoveryTransition;
+    if (rec && rec.active) {
+      const progress = 1 - Math.max(0, rec.timer / Math.max(0.01, rec.duration));
+      const veilAlpha = Math.sin(progress * Math.PI) * 0.68;
+
+      ctx.save();
+      ctx.fillStyle = `rgba(6, 22, 38, ${veilAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, width, height);
+
+      const boxW = 360;
+      const boxH = 56;
+      const bx = width * 0.5 - boxW * 0.5;
+      const by = height * 0.5 - boxH * 0.5;
+      ctx.fillStyle = 'rgba(7, 25, 44, 0.94)';
+      ctx.strokeStyle = '#7ce8ff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, boxW, boxH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 13px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#b6f5ff';
+      ctx.fillText(
+        `Recovering at Checkpoint: ${rec.label}`,
+        width * 0.5,
+        by + 24
+      );
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#7ce8ff';
+      ctx.fillText(
+        `${rec.reason} Restoring platform & explorer state...`,
+        width * 0.5,
+        by + 42
+      );
       ctx.restore();
     }
   }

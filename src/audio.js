@@ -506,4 +506,24 @@ export class AudioSystem {
       gainPeak: 0.11,
     });
   }
+
+  playCheckpoint() {
+    if (!this._canPlay('checkpoint', 500)) return;
+    this._playTone({ type: 'sine', freqStart: 587.33, freqEnd: 587.33, duration: 0.14, gainPeak: 0.08 });
+    this._playTone({ type: 'sine', freqStart: 880, freqEnd: 880, duration: 0.2, gainPeak: 0.09, delay: 0.07 });
+    this._playTone({ type: 'triangle', freqStart: 1174.66, freqEnd: 1174.66, duration: 0.24, gainPeak: 0.07, delay: 0.14 });
+  }
+
+  playRecovery() {
+    if (!this._canPlay('recovery', 600)) return;
+    this._playNoiseBurst({
+      filterType: 'bandpass',
+      freqStart: 600,
+      freqEnd: 1800,
+      q: 1.5,
+      duration: 0.4,
+      gainPeak: 0.08,
+    });
+    this._playTone({ type: 'sine', freqStart: 330, freqEnd: 660, duration: 0.35, gainPeak: 0.08, delay: 0.06 });
+  }
 }

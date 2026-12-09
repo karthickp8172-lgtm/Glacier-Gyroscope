@@ -154,10 +154,17 @@ export class GameEngine {
       !state.controlsModalOpen &&
       !state.audioModalOpen
     ) {
+      if (state.recoveryTransition.active) {
+        this._updateRecoveryTransition(dt);
+        this._updateSpotlight(dt);
+        return;
+      }
+
       state.elapsedTime += dt;
       this._updateGyroscopes(dt);
       this._updatePlatformsAndJolts(dt);
       this._updatePlayer(dt);
+      this._updateCheckpoints(dt);
       this._updateSpotlight(dt);
       this._updateStability(dt);
       this._updateTutorial(dt);
@@ -744,6 +751,40 @@ export class GameEngine {
     }
   }
 
+  _updateRecoveryTransition(dt) {
+    const rec = this.state.recoveryTransition;
+    rec.timer -= dt;
+    if (!rec.restored && rec.timer <= rec.duration * 0.55) {
+      rec.restored = true;
+      this.state.applyCheckpointRestore();
+      this._prevJoltPhase = 'cooldown';
+      this._prevCornicePhase = 'cooldown';
+    }
+    if (rec.timer <= 0) {
+      rec.active = false;
+      rec.timer = 0;
+    }
+  }
+
+  _updateCheckpoints(dt) {
+    const { state } = this;
+    if (state.checkpointBanner.timer > 0) {
+      state.checkpointBanner.timer = Math.max(0, state.checkpointBanner.timer - dt);
+    }
+
+    for (const cp of state.checkpoints) {
+      if (cp.activatePulse > 0) {
+        cp.activatePulse = Math.max(0, cp.activatePulse - dt * 1.25);
+      }
+
+      if (!cp.activated && rectsOverlap(state.player, cp)) {
+        if (state.activateCheckpoint(cp)) {
+          this.audio?.playCheckpoint();
+        }
+      }
+    }
+  }
+
   _checkWinLoseConditions() {
     const { state } = this;
     const p = state.player;
@@ -755,8 +796,13 @@ export class GameEngine {
     }
 
     if (p.y > GAME_CONFIG.physics.crevasseKillY) {
+      const reason = 'Fell into a glacial crevasse.';
+      if (state.triggerCheckpointRecovery(reason)) {
+        this.audio?.playRecovery();
+        return;
+      }
       state.stability = 0;
-      state.failureReason = 'Fell into a glacial crevasse.';
+      state.failureReason = reason;
       state.setMode(GAME_STATES.FAILURE);
       this.audio?.playFailure();
       return;
@@ -766,9 +812,14 @@ export class GameEngine {
       (plat) => plat.criticalTimer >= plat.maxCriticalHoldSec
     );
     if (collapsedPlat) {
-      state.stability = 0;
-      state.failureReason =
+      const reason =
         'Ice bridge exceeded its critical tilt threshold for too long.';
+      if (state.triggerCheckpointRecovery(reason)) {
+        this.audio?.playRecovery();
+        return;
+      }
+      state.stability = 0;
+      state.failureReason = reason;
       state.setMode(GAME_STATES.FAILURE);
       this.audio?.playFailure();
     }

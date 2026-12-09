@@ -139,6 +139,16 @@ export class GameState {
     this.spotlight = null;
     this.gyroscopes = [];
     this.tiltingPlatforms = [];
+    this.checkpoints = [];
+    this.activeCheckpoint = null;
+    this.checkpointBanner = { timer: 0, label: '' };
+    this.recoveryTransition = {
+      active: false,
+      timer: 0,
+      duration: 1.05,
+      label: '',
+      reason: '',
+    };
     this.environment = null;
     this.activeGyroIndex = 0;
     this.joltState = {
@@ -192,7 +202,23 @@ export class GameState {
           : { ...p, baseY: p.y, tiltRad: 0 }
       ),
       gyroAnchors: template.gyroAnchors.map((g) => ({ ...g })),
+      checkpoints: (template.checkpoints || []).map((c) => ({
+        ...c,
+        activated: false,
+        activatePulse: 0,
+      })),
       goal: { ...template.goal },
+    };
+
+    this.checkpoints = this.level.checkpoints;
+    this.activeCheckpoint = null;
+    this.checkpointBanner = { timer: 0, label: '' };
+    this.recoveryTransition = {
+      active: false,
+      timer: 0,
+      duration: 1.05,
+      label: '',
+      reason: '',
     };
 
     this.tiltingPlatforms = this.level.platforms.filter(
@@ -380,25 +406,19 @@ export class GameState {
     if (levelId === 1) {
       raw = [
         { label: 'Gimbal Lock', done: Boolean(plats[0]?.isSafeToCross) },
-        { label: 'Bridge', done: Boolean(plats[0]?.crossed || p.x >= 700) },
+        { label: 'Checkpoint', done: Boolean(this.checkpoints[0]?.activated) },
         { label: 'Beacon', done: this.mode === GAME_STATES.VICTORY },
       ];
     } else if (levelId === 2) {
       raw = [
-        { label: 'Lane 01', done: Boolean(plats[0]?.crossed || p.x >= 520) },
-        {
-          label: 'Spire',
-          done:
-            Boolean(p.x >= 605 && p.y <= 430) ||
-            Boolean(plats[1]?.crossed) ||
-            p.x >= 755,
-        },
+        { label: 'Lane 01', done: Boolean(this.checkpoints[0]?.activated || plats[0]?.crossed) },
+        { label: 'Summit CP', done: Boolean(this.checkpoints[1]?.activated) },
         { label: 'Lane 02', done: Boolean(plats[1]?.crossed || p.x >= 1055) },
         { label: 'Exit', done: this.mode === GAME_STATES.VICTORY },
       ];
     } else {
       raw = [
-        { label: 'Ascent', done: p.x >= 560 || Boolean(plats[0]?.crossed) },
+        { label: 'Ascent CP', done: Boolean(this.checkpoints[0]?.activated || p.x >= 560) },
         {
           label: 'Apex Gimbal',
           done: Boolean(gyros[0]?.isAligned || plats[0]?.crossed),
@@ -427,6 +447,139 @@ export class GameState {
             : `${doneCount}/${items.length} DONE`;
 
     return { items, doneCount, total: items.length, completionStatus };
+  }
+
+  /**
+   * Activates a checkpoint once and snapshots player respawn + platform/gyro states.
+   */
+  activateCheckpoint(cp) {
+    if (!cp || cp.activated || this.activeCheckpoint?.id === cp.id) {
+      return false;
+    }
+
+    cp.activated = true;
+    cp.activatePulse = 1;
+
+    this.activeCheckpoint = {
+      id: cp.id,
+      label: cp.label,
+      respawnX: cp.respawnX,
+      respawnY: cp.respawnY,
+      focusGyroIndex: cp.focusGyroIndex ?? this.activeGyroIndex,
+      platforms: this.tiltingPlatforms.map((plat) => ({
+        id: plat.id,
+        angle: plat.angle,
+        isSafeToCross: plat.isSafeToCross,
+        crossed: plat.crossed,
+      })),
+      gyroscopes: this.gyroscopes.map((gyro) => ({
+        id: gyro.id,
+        outerAngle: gyro.outer.angle,
+        innerAngle: gyro.inner.angle,
+      })),
+    };
+
+    if (
+      typeof cp.focusGyroIndex === 'number' &&
+      cp.focusGyroIndex >= 0 &&
+      cp.focusGyroIndex < this.gyroscopes.length
+    ) {
+      this.activeGyroIndex = cp.focusGyroIndex;
+    }
+
+    this.checkpointBanner = { timer: 2.1, label: cp.label };
+    this.spawnFrostPuff(cp.x + cp.width * 0.5, cp.y + cp.height * 0.6, 12);
+    return true;
+  }
+
+  /**
+   * Begins a short checkpoint recovery transition instead of restarting the level.
+   */
+  triggerCheckpointRecovery(reason) {
+    if (!this.activeCheckpoint || this.recoveryTransition.active) {
+      return false;
+    }
+    this.recoveryTransition = {
+      active: true,
+      restored: false,
+      timer: this.recoveryTransition.duration,
+      duration: this.recoveryTransition.duration,
+      label: this.activeCheckpoint.label,
+      reason,
+    };
+    return true;
+  }
+
+  /**
+   * Restores player position and saved platform/gyroscope states at the active checkpoint.
+   */
+  applyCheckpointRestore() {
+    const cp = this.activeCheckpoint;
+    if (!cp) return;
+
+    this.player.x = cp.respawnX;
+    this.player.y = cp.respawnY;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.onGround = true;
+    this.player.onBridge = false;
+    this.player.bridgeId = null;
+    this.player.coyoteTimer = GAME_CONFIG.player.coyoteTime;
+    this.player.jumpBufferTimer = 0;
+    this.player.losingFooting = false;
+    this.player.isSliding = false;
+    this.player.squashX = 0.88;
+    this.player.squashY = 1.14;
+
+    for (const snap of cp.platforms) {
+      const plat = this.tiltingPlatforms.find((pl) => pl.id === snap.id);
+      if (!plat) continue;
+      const safeCap = plat.safeTiltLimitRad * 0.45;
+      plat.angle = Math.max(-safeCap, Math.min(safeCap, snap.angle));
+      plat.tiltRad = plat.angle;
+      plat.angularVelocity = 0;
+      plat.angularAcceleration = 0;
+      plat.criticalTimer = 0;
+      plat.criticalRatio = 0;
+      plat.zone = 'safe';
+      plat.isSafeToCross = snap.isSafeToCross;
+      plat.crossed = snap.crossed;
+      plat.joltPulse = 0;
+      plat.warningActive = false;
+      plat._smoothedStability = Math.max(82, 100 - Math.abs(plat.angle / plat.criticalTiltLimitRad) * 62);
+      plat.stability = plat._smoothedStability;
+      plat.stabilityTrend = 0;
+    }
+
+    for (const gSnap of cp.gyroscopes) {
+      const gyro = this.gyroscopes.find((g) => g.id === gSnap.id);
+      if (!gyro) continue;
+      gyro.outer.angle = gSnap.outerAngle;
+      gyro.inner.angle = gSnap.innerAngle;
+      gyro.outer.angularVelocity = 0;
+      gyro.inner.angularVelocity = 0;
+      gyro._evaluateAlignment(false);
+    }
+
+    if (
+      typeof cp.focusGyroIndex === 'number' &&
+      cp.focusGyroIndex >= 0 &&
+      cp.focusGyroIndex < this.gyroscopes.length
+    ) {
+      this.activeGyroIndex = cp.focusGyroIndex;
+    }
+
+    this.environment?.reset();
+    this.debrisParticles = [];
+    this.tremorActive = false;
+    this.joltState.warningActive = false;
+    this.joltState.bannerTimer = 0;
+
+    this.spawnFrostPuff(
+      this.player.x + this.player.width * 0.5,
+      this.player.y + this.player.height,
+      14
+    );
   }
 
   completeCurrentLevel() {
