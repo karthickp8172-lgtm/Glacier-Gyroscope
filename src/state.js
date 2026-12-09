@@ -805,6 +805,9 @@ export class GameState {
       plat.isSafeToCross = snap.isSafeToCross;
       plat.crossed = snap.crossed;
       plat.joltPulse = 0;
+      plat.safeUnlockPulse = 0;
+      plat.stabilizePulse = 0;
+      plat.blockedWarningTimer = 0;
       plat.warningActive = false;
       plat._smoothedStability = Math.max(82, 100 - Math.abs(plat.angle / plat.criticalTiltLimitRad) * 62);
       plat.stability = plat._smoothedStability;

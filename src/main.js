@@ -491,19 +491,7 @@ function createUiController(els, state, audio) {
           : '';
       els.campaignSummary.textContent = `Campaign Progress: ${campaign.clearedCount} / ${campaign.totalLevels} Sectors Cleared · Total Score: ${campaign.totalScore}${masterySuffix}`;
 
-      els.difficultyButtons.forEach((btn) => {
-    if (!btn) return;
-    btn.addEventListener('click', (e) => {
-      unlockAndClick();
-      const diffId = btn.dataset.difficulty;
-      if (diffId && DIFFICULTY_PRESETS[diffId]) {
-        state.setDifficulty(diffId);
-      }
-      if (e.detail > 0) btn.blur();
-    });
-  });
-
-  els.levelButtons.forEach((btn, idx) => {
+      els.levelButtons.forEach((btn, idx) => {
         if (!btn) return;
         const lvl = LEVELS[idx];
         const unlocked = currentState.isLevelUnlocked(idx);
@@ -721,6 +709,7 @@ function createUiController(els, state, audio) {
     if (!btn) return;
     btn.addEventListener('click', () => {
       if (state.isLevelUnlocked(idx)) {
+        unlockAndClick();
         state.startGame(idx);
         btn.blur();
       }
@@ -777,10 +766,12 @@ function createUiController(els, state, audio) {
   });
 
   els.btnResume.addEventListener('click', () => {
+    unlockAndClick();
     state.setMode(GAME_STATES.PLAYING);
   });
 
   els.btnPauseRestart.addEventListener('click', () => {
+    unlockAndClick();
     state.restartLevel();
   });
 
@@ -861,22 +852,27 @@ function createUiController(els, state, audio) {
   });
 
   els.btnNextLevel.addEventListener('click', () => {
+    unlockAndClick();
     state.nextLevel();
   });
 
   els.btnVictoryRestart.addEventListener('click', () => {
+    unlockAndClick();
     state.restartLevel();
   });
 
   els.btnVictoryMenu.addEventListener('click', () => {
+    unlockAndClick();
     state.returnToMenu();
   });
 
   els.btnFailureRestart.addEventListener('click', () => {
+    unlockAndClick();
     state.restartLevel();
   });
 
   els.btnFailureMenu.addEventListener('click', () => {
+    unlockAndClick();
     state.returnToMenu();
   });
 

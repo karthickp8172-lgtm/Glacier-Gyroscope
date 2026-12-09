@@ -507,11 +507,19 @@ export class Renderer {
         'rgba(182, 245, 255, 0.85)'
       );
 
-      // Outer Gimbal Ring
+      // Outer Gimbal Ring (layered glow avoids expensive Canvas2D shadowBlur pass)
       ctx.save();
       ctx.rotate(gyro.outer.angle);
-      ctx.shadowColor = gyro.outer.aligned ? '#5efce8' : '#5ce1e6';
-      ctx.shadowBlur = gyro.isAligned ? 14 : 8;
+      ctx.strokeStyle = gyro.outer.aligned
+        ? 'rgba(94, 252, 232, 0.24)'
+        : isActive
+          ? 'rgba(124, 232, 255, 0.18)'
+          : 'rgba(73, 166, 209, 0.12)';
+      ctx.lineWidth = gyro.isAligned ? 9.5 : 7.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, rOut, 0, Math.PI * 2);
+      ctx.stroke();
+
       ctx.strokeStyle = gyro.outer.aligned
         ? '#5efce8'
         : isActive
@@ -521,7 +529,6 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(0, 0, rOut, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.shadowBlur = 0;
 
       // Calibration ticks on outer ring
       ctx.strokeStyle = 'rgba(224, 248, 255, 0.45)';
@@ -555,8 +562,16 @@ export class Renderer {
       // Inner Gimbal Ring
       ctx.save();
       ctx.rotate(gyro.inner.angle);
-      ctx.shadowColor = gyro.inner.aligned ? '#5efce8' : '#7ce8ff';
-      ctx.shadowBlur = gyro.isAligned ? 12 : 6;
+      ctx.strokeStyle = gyro.inner.aligned
+        ? 'rgba(94, 252, 232, 0.22)'
+        : isActive
+          ? 'rgba(182, 245, 255, 0.16)'
+          : 'rgba(91, 184, 222, 0.10)';
+      ctx.lineWidth = gyro.isAligned ? 7.5 : 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, rIn, 0, Math.PI * 2);
+      ctx.stroke();
+
       ctx.strokeStyle = gyro.inner.aligned
         ? '#5efce8'
         : isActive
@@ -566,7 +581,6 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(0, 0, rIn, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.shadowBlur = 0;
 
       // Subtle foreshortened precession ellipse inside inner gimbal
       const tiltScale = 0.28 + 0.22 * Math.abs(Math.cos(gyro.outer.angle - gyro.inner.angle));
@@ -804,13 +818,17 @@ export class Renderer {
         }
       }
 
-      // Jolt flash glow around platform
-      if (isBridge && plat.joltPulse > 0) {
-        ctx.shadowColor = '#fbbf24';
-        ctx.shadowBlur = 16 * plat.joltPulse;
-      } else if (isBridge && plat.stabilizePulse > 0) {
-        ctx.shadowColor = '#5efce8';
-        ctx.shadowBlur = 18 * plat.stabilizePulse;
+      // Jolt or stabilization aura around platform (fast layered stroke)
+      if (isBridge && (plat.joltPulse > 0 || plat.stabilizePulse > 0)) {
+        const isJolt = plat.joltPulse >= plat.stabilizePulse;
+        const glowAlpha = isJolt ? plat.joltPulse * 0.36 : plat.stabilizePulse * 0.34;
+        ctx.strokeStyle = isJolt
+          ? `rgba(251, 191, 36, ${glowAlpha.toFixed(3)})`
+          : `rgba(94, 252, 232, ${glowAlpha.toFixed(3)})`;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.roundRect(-hw - 2, -hh - 2, plat.width + 4, plat.height + 4, 7);
+        ctx.stroke();
       }
 
       // Layered icy body gradient + diagonal crystalline facets
@@ -821,7 +839,6 @@ export class Renderer {
       ctx.beginPath();
       ctx.roundRect(-hw, -hh, plat.width, plat.height, 5);
       ctx.fill();
-      ctx.shadowBlur = 0;
 
       ctx.save();
       ctx.beginPath();

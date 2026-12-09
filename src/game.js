@@ -108,6 +108,15 @@ export class GameEngine {
       this.audio?.toggleMute();
     }
 
+    if (
+      state.mode === GAME_STATES.PAUSED ||
+      state.controlsModalOpen ||
+      state.audioModalOpen ||
+      state.achievementsModalOpen
+    ) {
+      state.gyroDrag.active = false;
+    }
+
     if (input.wasHelpPressed()) {
       if (state.mode === GAME_STATES.PLAYING || state.mode === GAME_STATES.PAUSED) {
         state.audioModalOpen = false;
@@ -611,16 +620,17 @@ export class GameEngine {
       }
     }
 
-    // Safety barrier before an unstabilized bridge (aligned to preceding ledge)
+    // Safety barrier before an unstabilized bridge (only blocks approaching from left ledge)
     for (const bridge of state.tiltingPlatforms) {
       if (
         bridge.requireStabilizedToCross &&
         !bridge.isSafeToCross &&
+        prevBridge?.id !== bridge.id &&
         p.y + p.height > bridge.y - 68 &&
         p.y < bridge.y + 24
       ) {
         const barrierX = bridge.x - 14;
-        if (p.x + p.width > barrierX && p.x < bridge.x + bridge.width) {
+        if (p.x < bridge.x + 6 && p.x + p.width > barrierX) {
           p.x = barrierX - p.width;
           if (p.vx > 0) p.vx = 0;
           bridge.blockedWarningTimer = 1.4;
@@ -733,8 +743,16 @@ export class GameEngine {
     const overCrevasse = state.level.crevasses.some(
       (c) => playerCenterX >= c.x && playerCenterX <= c.x + c.width
     );
+    const bridgeUnder = state.tiltingPlatforms.find(
+      (pl) => playerCenterX >= pl.x && playerCenterX <= pl.x + pl.width
+    );
+    const crevasseRimY = bridgeUnder ? bridgeUnder.y + 24 : 540;
     const fallingIntoCrevasse =
-      !p.onGround && !p.onBridge && overCrevasse && p.vy > 150 && p.y + p.height > 405;
+      !p.onGround &&
+      !p.onBridge &&
+      overCrevasse &&
+      p.vy > 160 &&
+      p.y + p.height > crevasseRimY;
     const unstableBridgeFooting = Boolean(activeBridge && activeBridge.zone !== 'safe');
     p.losingFooting = fallingIntoCrevasse || unstableBridgeFooting;
     if (p.losingFooting && Math.random() < dt * 12) {
