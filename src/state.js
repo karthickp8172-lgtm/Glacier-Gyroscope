@@ -2,6 +2,7 @@ import { GAME_CONFIG, GAME_STATES, LEVELS } from './config.js';
 import { EnvironmentController } from './environment.js';
 import { GyroscopeAssembly } from './gyroscope.js';
 import { TiltingPlatform } from './platform.js';
+import { SpotlightSystem } from './spotlight.js';
 
 /**
  * Creates ambient snow particles across the logical canvas.
@@ -149,10 +150,7 @@ export class GameState {
       walkCycle: 0,
     };
 
-    this.spotlight = {
-      ...template.spotlight,
-      angle: template.spotlight.baseAngle,
-    };
+    this.spotlight = new SpotlightSystem(template.spotlight || {}, this.player);
 
     this.gyroscopes = template.gyroAnchors.map(
       (anchor) => new GyroscopeAssembly(anchor)

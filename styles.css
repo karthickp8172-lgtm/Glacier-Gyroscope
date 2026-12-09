@@ -176,6 +176,27 @@ body {
   border: 1px solid #fda4af;
 }
 
+.vis-badge {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.vis-badge.lit {
+  color: #03221c;
+  background: #7ce8ff;
+  border: 1px solid #c4f4ff;
+}
+
+.vis-badge.dark {
+  color: var(--text-secondary);
+  background: rgba(15, 39, 63, 0.72);
+  border: 1px solid rgba(124, 232, 255, 0.25);
+}
+
 .hud-stability-card {
   min-width: clamp(140px, 15vw, 195px);
 }

@@ -103,11 +103,11 @@ export class GameEngine {
       state.ambientTime += dt;
       this._updateSnow(dt);
       this._updateFrostPuffs(dt);
-      this._updateSpotlight(dt);
       if (state.mode === GAME_STATES.MENU) {
         for (const gyro of state.gyroscopes) {
           gyro.update(dt, {});
         }
+        this._updateSpotlight(dt);
       }
     }
 
@@ -116,8 +116,11 @@ export class GameEngine {
       this._updateGyroscopes(dt);
       this._updatePlatformsAndJolts(dt);
       this._updatePlayer(dt);
+      this._updateSpotlight(dt);
       this._updateStability(dt);
       this._checkWinLoseConditions();
+    } else if (state.mode === GAME_STATES.VICTORY || state.mode === GAME_STATES.FAILURE) {
+      this._updateSpotlight(dt);
     }
   }
 
@@ -162,22 +165,18 @@ export class GameEngine {
   }
 
   _updateSpotlight(dt) {
-    const { spotlight } = this.state;
-    const sweep =
-      spotlight.baseAngle +
-      Math.sin(this.state.ambientTime * spotlight.sweepSpeed) * spotlight.sweepAmplitude;
+    const { state } = this;
+    const windSigned =
+      state.mode === GAME_STATES.PLAYING && state.environment
+        ? state.environment.wind.signedVelocity
+        : 0;
 
-    // Gentle subtle responsiveness to mouse pointer while preserving sweep pattern
-    if (this.state.mode === GAME_STATES.PLAYING && this.state.pointer.active) {
-      const dx = this.state.pointer.x - spotlight.originX;
-      const dy = Math.max(40, this.state.pointer.y - spotlight.originY);
-      const pointerAngle = Math.atan2(dy, dx);
-      const blend = 0.18;
-      spotlight.angle = sweep * (1 - blend) + pointerAngle * blend;
-    } else {
-      spotlight.angle = sweep;
-    }
-    void dt;
+    state.spotlight.update(dt, {
+      player: state.player,
+      pointer: state.pointer,
+      playing: state.mode === GAME_STATES.PLAYING && !state.controlsModalOpen,
+      windSigned,
+    });
   }
 
   _updateGyroscopes(dt) {

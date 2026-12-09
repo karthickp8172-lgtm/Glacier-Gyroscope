@@ -10,6 +10,7 @@ function getElements() {
     canvas: document.getElementById('game-canvas'),
     hud: document.getElementById('hud'),
     hudLevel: document.getElementById('hud-level'),
+    hudSpotlightStatus: document.getElementById('hud-spotlight-status'),
     hudObjective: document.getElementById('hud-objective'),
     hudEnvBadge: document.getElementById('hud-env-badge'),
     hudEnvReadout: document.getElementById('hud-env-readout'),
@@ -61,6 +62,7 @@ function createUiController(els, state) {
   let lastStabilityPct = null;
   let lastStabilityTrendKey = null;
   let lastEnvSummaryKey = null;
+  let lastVisibilityKey = null;
   let lastGyroSummary = null;
   let lastControlsModal = null;
   let lastMenuControlsExpanded = null;
@@ -183,6 +185,23 @@ function createUiController(els, state) {
         els.hudEnvBadge.className = `env-badge ${env.statusKind}`;
         els.hudEnvReadout.textContent = env.readoutText;
         lastEnvSummaryKey = envKey;
+      }
+    }
+
+    if (currentState.spotlight && typeof currentState.spotlight.getSummary === 'function') {
+      const vis = currentState.spotlight.getSummary(
+        currentState.level.goal,
+        currentState.gyroscopes
+      );
+      const visLabel = vis.goalIlluminated
+        ? `${vis.label} · BEACON LIT`
+        : `${vis.label} · BEACON DARK`;
+      const visClass = vis.goalIlluminated ? 'vis-badge lit' : 'vis-badge dark';
+      const visKey = `${visLabel}|${visClass}`;
+      if (visKey !== lastVisibilityKey) {
+        els.hudSpotlightStatus.textContent = visLabel;
+        els.hudSpotlightStatus.className = visClass;
+        lastVisibilityKey = visKey;
       }
     }
   }

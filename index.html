@@ -21,7 +21,10 @@
       <header id="hud" class="hud hidden" aria-label="Game Status HUD">
         <div class="hud-group hud-left">
           <div class="hud-card hud-level-card">
-            <span class="hud-label">Sector</span>
+            <div class="stability-header">
+              <span class="hud-label">Sector</span>
+              <span id="hud-spotlight-status" class="vis-badge dark">BEACON DARK</span>
+            </div>
             <span id="hud-level" class="hud-value">01 · Outer Ice Shelf</span>
           </div>
           <div class="hud-card hud-objective-card">
@@ -84,13 +87,13 @@
               <ellipse cx="32" cy="32" rx="22" ry="10" transform="rotate(24 32 32)" stroke="#b8f4ff" stroke-width="1.8" />
               <circle cx="32" cy="32" r="5" fill="#7ce8ff" />
             </svg>
-            <span class="eyebrow">Phase 04 · External Jolts &amp; Environmental Forces</span>
+            <span class="eyebrow">Phase 05 · Spotlight Visibility &amp; Rotating Cone</span>
           </div>
 
           <h1 class="game-title">Glacier Gyroscope</h1>
           <p class="game-subtitle">
-            Counteract directional wind gusts and telegraphed seismic jolts by precessing
-            gimbal rings while navigating tilting ice bridges to the Extraction Beacon.
+            Navigate the darkened alpine night beneath a rotating blue-white spotlight cone,
+            stabilize tilting bridges against wind and jolts, and follow off-cone indicators to the Extraction Beacon.
           </p>
 
           <div class="menu-actions">
@@ -134,12 +137,12 @@
                 <h2>Mission Brief</h2>
                 <p class="brief-copy">
                   Guide the alpine explorer to the glowing <strong>Extraction Beacon</strong>.
-                  Monitor HUD <strong>Forces</strong> for directional wind gusts and incoming seismic
-                  jolt warnings—aligning the gyroscope shields bridges and restores balance.
+                  The rotating spotlight illuminates distant ledges and gimbals, while off-cone
+                  telemetry pings and a compass chevron mark darkened objectives.
                 </p>
                 <p class="brief-note">
-                  Phase 04 active: Non-overlapping seismic jolts, directional wind gusts, pre-jolt
-                  warnings, wind-driven snow streaks, and per-level environmental tuning.
+                  Phase 05 active: Offscreen volumetric cone masking, player headlamp aura,
+                  illuminated ice motes, off-cone visibility indicators, and per-level lighting.
                 </p>
               </div>
             </div>

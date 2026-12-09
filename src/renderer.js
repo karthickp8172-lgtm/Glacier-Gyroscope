@@ -13,6 +13,13 @@ export class Renderer {
     this.logicalHeight = GAME_CONFIG.canvas.height;
     this.dpr = 1;
 
+    // Reusable half-resolution offscreen lighting mask for fast volumetric darkness compositing
+    this._lightScale = 0.5;
+    this._lightCanvas = document.createElement('canvas');
+    this._lightCanvas.width = Math.round(this.logicalWidth * this._lightScale);
+    this._lightCanvas.height = Math.round(this.logicalHeight * this._lightScale);
+    this._lightCtx = this._lightCanvas.getContext('2d');
+
     this.resize();
   }
 
@@ -892,64 +899,111 @@ export class Renderer {
     const { width, height } = GAME_CONFIG.canvas;
     const { theme } = GAME_CONFIG;
 
+    // 1. Render optimized half-resolution darkness mask onto offscreen lightCanvas
+    const lctx = this._lightCtx;
+    const s = this._lightScale;
+    const lw = this._lightCanvas.width;
+    const lh = this._lightCanvas.height;
+
+    lctx.save();
+    lctx.globalCompositeOperation = 'source-over';
+    lctx.clearRect(0, 0, lw, lh);
+    lctx.fillStyle = `rgba(2, 9, 20, ${spotlight.darknessAlpha.toFixed(3)})`;
+    lctx.fillRect(0, 0, lw, lh);
+
+    // Cut out illuminated zones cleanly with smooth radial falloff
+    lctx.globalCompositeOperation = 'destination-out';
+
+    const ox = spotlight.originX * s;
+    const oy = spotlight.originY * s;
+    const rScaled = spotlight.radius * s;
+    const softEdge = spotlight.coneHalfAngle + 0.08;
+    const leftCut = spotlight.angle - softEdge;
+    const rightCut = spotlight.angle + softEdge;
+
+    const coneCutGrad = lctx.createRadialGradient(ox, oy, 8 * s, ox, oy, rScaled);
+    coneCutGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    coneCutGrad.addColorStop(0.7, 'rgba(255, 255, 255, 0.96)');
+    coneCutGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+    lctx.beginPath();
+    lctx.moveTo(ox, oy);
+    lctx.arc(ox, oy, rScaled, leftCut, rightCut);
+    lctx.closePath();
+    lctx.fillStyle = coneCutGrad;
+    lctx.fill();
+
+    // Soft close-range player headlamp aura so footing remains readable
+    const px = spotlight.playerCenterX * s;
+    const py = spotlight.playerCenterY * s;
+    const auraR = spotlight.playerAuraRadius * s;
+    const auraGrad = lctx.createRadialGradient(px, py, 4 * s, px, py, auraR);
+    auraGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+    auraGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.42)');
+    auraGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    lctx.fillStyle = auraGrad;
+    lctx.beginPath();
+    lctx.arc(px, py, auraR, 0, Math.PI * 2);
+    lctx.fill();
+
+    lctx.restore();
+
+    // Composite darkness mask over the arena
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this._lightCanvas, 0, 0, width, height);
 
-    // Overhead spotlight tower mount
-    ctx.fillStyle = '#153a5b';
-    ctx.strokeStyle = 'rgba(166, 240, 255, 0.5)';
-    ctx.lineWidth = 1.4;
+    // 2. Projector housing (for fixed focal mount) or player emitter halo
+    if (spotlight.focalMode === 'point') {
+      ctx.fillStyle = '#153a5b';
+      ctx.strokeStyle = 'rgba(166, 240, 255, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(spotlight.originX - 18, 0, 36, 24, [0, 0, 8, 8]);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#c8f6ff';
     ctx.beginPath();
-    ctx.roundRect(spotlight.originX - 18, 0, 36, 24, [0, 0, 8, 8]);
+    ctx.arc(
+      spotlight.originX,
+      spotlight.focalMode === 'point' ? spotlight.originY - 6 : spotlight.originY,
+      spotlight.focalMode === 'point' ? 7 : 4.5,
+      0,
+      Math.PI * 2
+    );
     ctx.fill();
-    ctx.stroke();
 
-    ctx.fillStyle = '#9eeeff';
-    ctx.beginPath();
-    ctx.arc(spotlight.originX, spotlight.originY - 6, 7, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Spotlight cone geometry
+    // 3. Blue-white volumetric spotlight cone & crisp ray edges
     const leftAngle = spotlight.angle - spotlight.coneHalfAngle;
     const rightAngle = spotlight.angle + spotlight.coneHalfAngle;
-    const lx = spotlight.originX + Math.cos(leftAngle) * spotlight.range;
-    const ly = spotlight.originY + Math.sin(leftAngle) * spotlight.range;
-    const rx = spotlight.originX + Math.cos(rightAngle) * spotlight.range;
-    const ry = spotlight.originY + Math.sin(rightAngle) * spotlight.range;
+    const lx = spotlight.originX + Math.cos(leftAngle) * spotlight.radius;
+    const ly = spotlight.originY + Math.sin(leftAngle) * spotlight.radius;
+    const rx = spotlight.originX + Math.cos(rightAngle) * spotlight.radius;
+    const ry = spotlight.originY + Math.sin(rightAngle) * spotlight.radius;
 
-    // Subtle shadow veil outside the illuminated cone
-    ctx.beginPath();
-    ctx.rect(0, 0, width, height);
-    ctx.moveTo(spotlight.originX, spotlight.originY);
-    ctx.lineTo(lx, ly);
-    ctx.lineTo(rx, ry);
-    ctx.closePath();
-    ctx.fillStyle = theme.shadowVeil;
-    ctx.fill('evenodd');
-
-    // Illuminated volumetric beam inside cone
     const beamGrad = ctx.createRadialGradient(
       spotlight.originX,
       spotlight.originY,
       10,
       spotlight.originX,
       spotlight.originY,
-      spotlight.range
+      spotlight.radius
     );
-    beamGrad.addColorStop(0, 'rgba(182, 245, 255, 0.24)');
-    beamGrad.addColorStop(0.65, theme.spotlightColor);
+    beamGrad.addColorStop(0, 'rgba(212, 249, 255, 0.24)');
+    beamGrad.addColorStop(0.55, theme.spotlightColor);
     beamGrad.addColorStop(1, 'rgba(166, 240, 255, 0)');
 
     ctx.beginPath();
     ctx.moveTo(spotlight.originX, spotlight.originY);
-    ctx.lineTo(lx, ly);
-    ctx.lineTo(rx, ry);
+    ctx.arc(spotlight.originX, spotlight.originY, spotlight.radius, leftAngle, rightAngle);
     ctx.closePath();
     ctx.fillStyle = beamGrad;
     ctx.fill();
 
-    // Crisp cone boundary edges
     ctx.strokeStyle = theme.spotlightEdge;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(spotlight.originX, spotlight.originY);
     ctx.lineTo(lx, ly);
@@ -957,7 +1011,93 @@ export class Renderer {
     ctx.lineTo(rx, ry);
     ctx.stroke();
 
+    // 4. Icy atmospheric diamond-dust motes shimmering inside the illuminated beam
+    for (const mote of spotlight.motes) {
+      const illum = spotlight.getIlluminationFactor(mote.x, mote.y);
+      if (illum <= 0.16) continue;
+      const shimmer = 0.45 + 0.55 * Math.sin(state.ambientTime * 3.8 + mote.phase);
+      const alpha = illum * shimmer * 0.72;
+      ctx.fillStyle = `rgba(214, 249, 255, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(mote.x, mote.y, mote.size * (0.75 + illum * 0.4), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5. Off-cone visibility indicators for darkened objectives
+    this._drawOffConeIndicators(ctx, state);
+
     ctx.restore();
+  }
+
+  _drawOffConeIndicators(ctx, state) {
+    if (state.mode !== GAME_STATES.PLAYING) return;
+
+    const { spotlight, level } = state;
+    const goal = level.goal;
+    const gx = goal.x + goal.width * 0.5;
+    const gy = goal.y + goal.height * 0.5;
+    const pulse = 0.5 + 0.5 * Math.sin(state.ambientTime * 4.2);
+
+    // Extraction Beacon ping & directional compass when outside the illuminated area
+    if (!spotlight.isPointIlluminated(gx, gy, 0.24)) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(124, 232, 255, ${(0.38 + pulse * 0.35).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(gx, gy - 10, 14 + pulse * 6, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(182, 245, 255, 0.85)';
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('BEACON', gx, gy - 32);
+
+      // Directional chevron orbiting player toward Extraction Beacon
+      const dx = gx - spotlight.playerCenterX;
+      const dy = gy - spotlight.playerCenterY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 70) {
+        const dirAngle = Math.atan2(dy, dx);
+        const ringR = 54;
+        const cx = spotlight.playerCenterX + Math.cos(dirAngle) * ringR;
+        const cy = spotlight.playerCenterY + Math.sin(dirAngle) * ringR;
+
+        ctx.translate(cx, cy);
+        ctx.rotate(dirAngle);
+        ctx.fillStyle = 'rgba(124, 232, 255, 0.82)';
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(-4, -5);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-4, 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Off-cone subtle telemetry ping on darkened gyroscopes
+    for (const gyro of state.gyroscopes) {
+      if (spotlight.isPointIlluminated(gyro.x, gyro.y, 0.22)) continue;
+
+      ctx.save();
+      const color = gyro.isAligned
+        ? 'rgba(94, 252, 232, 0.55)'
+        : 'rgba(251, 191, 36, 0.58)';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(gyro.x, gyro.y, 16 + pulse * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = color;
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(gyro.isAligned ? 'LOCKED' : 'GIMBAL', gyro.x, gyro.y - 24);
+      ctx.restore();
+    }
   }
 
   _drawEnvironmentalFeedback(ctx, state) {
