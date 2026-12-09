@@ -150,6 +150,10 @@ export class InputManager {
     return this.wasPressed('KeyH');
   }
 
+  wasMutePressed() {
+    return this.wasPressed('KeyM');
+  }
+
   /**
    * Returns outer gimbal torque intent (-1 CCW, 0, +1 CW) via Q / E.
    */

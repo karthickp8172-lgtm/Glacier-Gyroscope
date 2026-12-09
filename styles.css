@@ -865,6 +865,45 @@ kbd {
   color: var(--cyan-bright);
 }
 
+/* Audio Settings Modal */
+.audio-modal-card {
+  max-width: 420px;
+}
+
+.audio-controls-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 18px;
+  text-align: left;
+}
+
+.audio-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.audio-slider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.audio-slider-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--cyan);
+  cursor: pointer;
+}
+
+.icon-btn.muted {
+  color: var(--danger);
+  border-color: rgba(251, 113, 133, 0.45);
+}
+
 @media (max-width: 720px) {
   .controls-grid,
   .level-select-row,

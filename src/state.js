@@ -110,6 +110,7 @@ export class GameState {
     this.tremorActive = false;
     this.failureReason = '';
     this.controlsModalOpen = false;
+    this.audioModalOpen = false;
     this.menuControlsExpanded = true;
     this.tutorial = {
       enabled: false,
@@ -271,6 +272,7 @@ export class GameState {
    */
   startGame(levelIndex = 0) {
     this.controlsModalOpen = false;
+    this.audioModalOpen = false;
     this.loadLevel(levelIndex);
     this.mode = GAME_STATES.PLAYING;
   }
@@ -280,6 +282,7 @@ export class GameState {
    */
   restartLevel() {
     this.controlsModalOpen = false;
+    this.audioModalOpen = false;
     this.loadLevel(this.levelIndex);
     this.mode = GAME_STATES.PLAYING;
   }
@@ -300,6 +303,7 @@ export class GameState {
    */
   returnToMenu() {
     this.controlsModalOpen = false;
+    this.audioModalOpen = false;
     this.loadLevel(0);
     this.mode = GAME_STATES.MENU;
   }

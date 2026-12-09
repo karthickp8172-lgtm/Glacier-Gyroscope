@@ -71,6 +71,12 @@
           </div>
 
           <div class="hud-actions">
+            <button id="btn-hud-mute" class="icon-btn" type="button" title="Mute / Unmute Audio (M)">
+              🔊
+            </button>
+            <button id="btn-hud-audio" class="icon-btn" type="button" title="Audio Settings">
+              ♪
+            </button>
             <button id="btn-hud-controls" class="icon-btn" type="button" title="Controls & Instructions (H)">
               ?
             </button>
@@ -107,7 +113,7 @@
               <ellipse cx="32" cy="32" rx="22" ry="10" transform="rotate(24 32 32)" stroke="#b8f4ff" stroke-width="1.8" />
               <circle cx="32" cy="32" r="5" fill="#7ce8ff" />
             </svg>
-            <span class="eyebrow">Phase 11 · Responsive Movement &amp; Explorer Animations</span>
+            <span class="eyebrow">Phase 12 · Alpine Soundscape &amp; Audio Feedback</span>
           </div>
 
           <h1 class="game-title">Glacier Gyroscope</h1>
@@ -125,6 +131,9 @@
             </button>
             <button id="btn-controls-toggle" class="btn btn-ghost" type="button" aria-expanded="true">
               Controls &amp; Instructions
+            </button>
+            <button id="btn-menu-audio" class="btn btn-ghost" type="button">
+              Audio Settings
             </button>
           </div>
 
@@ -172,8 +181,8 @@
                     <span>Mouse-rotate rings (+ <kbd>Shift</kbd> fine)</span>
                   </li>
                   <li>
-                    <span class="kbd-group"><kbd>Tab</kbd> / <kbd>1</kbd><kbd>2</kbd> &amp; <kbd>P</kbd>/<kbd>R</kbd></span>
-                    <span>Switch lane node / Pause / Restart</span>
+                    <span class="kbd-group"><kbd>Tab</kbd> / <kbd>1</kbd><kbd>2</kbd> &amp; <kbd>M</kbd></span>
+                    <span>Switch lane node / Mute audio</span>
                   </li>
                 </ul>
               </div>
@@ -186,8 +195,8 @@
                   exert directional torque onto bridges that aligned gyroscopes cleanly absorb.
                 </p>
                 <p class="brief-note">
-                  Phase 11 active: Smooth walk/idle/slide animations, controllable icy friction,
-                  crevasse-rim step-over forgiveness, footstep snow dust, and slip cues.
+                  Phase 12 active: Procedural alpine wind &amp; snow ambience, gimbal resonance,
+                  hazard/stabilization cues, icy footsteps, and persisted volume/mute settings.
                 </p>
               </div>
             </div>
@@ -205,6 +214,7 @@
             <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
             <button id="btn-pause-restart" class="btn btn-secondary" type="button">Restart Sector</button>
             <button id="btn-pause-tutorial" class="btn btn-ghost" type="button">Replay Tutorial</button>
+            <button id="btn-pause-audio" class="btn btn-ghost" type="button">Audio Settings</button>
             <button id="btn-pause-controls" class="btn btn-ghost" type="button">Controls &amp; Instructions</button>
             <button id="btn-pause-menu" class="btn btn-ghost" type="button">Return to Menu</button>
           </div>
@@ -289,8 +299,8 @@
               <span>Switch active gyroscope node</span>
             </li>
             <li>
-              <span class="kbd-group"><kbd>R</kbd> / <kbd>P</kbd></span>
-              <span>Restart sector / Pause</span>
+              <span class="kbd-group"><kbd>R</kbd> / <kbd>P</kbd> / <kbd>M</kbd></span>
+              <span>Restart / Pause / Mute audio</span>
             </li>
           </ul>
           <p class="brief-copy modal-brief">
@@ -299,6 +309,40 @@
           </p>
           <div class="overlay-actions">
             <button id="btn-close-quick-controls" class="btn btn-primary" type="button">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Audio Settings Modal -->
+      <section id="audio-overlay" class="overlay hidden" aria-label="Audio Settings">
+        <div class="overlay-card compact-card audio-modal-card">
+          <span class="eyebrow">Soundscape</span>
+          <h2 class="overlay-title">Audio Settings</h2>
+          <p class="overlay-desc">
+            Adjust alpine ambience and mechanical sound effects. Preferences are saved automatically.
+          </p>
+
+          <div class="audio-controls-list">
+            <label class="audio-slider-row" for="slider-master-vol">
+              <div class="audio-slider-header">
+                <span>Master Volume</span>
+                <span id="val-master-vol" class="mono">75%</span>
+              </div>
+              <input id="slider-master-vol" type="range" min="0" max="100" value="75" />
+            </label>
+
+            <label class="audio-slider-row" for="slider-sfx-vol">
+              <div class="audio-slider-header">
+                <span>SFX Volume</span>
+                <span id="val-sfx-vol" class="mono">85%</span>
+              </div>
+              <input id="slider-sfx-vol" type="range" min="0" max="100" value="85" />
+            </label>
+          </div>
+
+          <div class="overlay-actions">
+            <button id="btn-audio-mute" class="btn btn-secondary" type="button">Mute Audio</button>
+            <button id="btn-close-audio" class="btn btn-primary" type="button">Done</button>
           </div>
         </div>
       </section>

@@ -1,3 +1,4 @@
+import { AudioSystem } from './audio.js';
 import { GAME_STATES, LEVELS } from './config.js';
 import { GameEngine } from './game.js';
 import { InputManager } from './input.js';
@@ -31,6 +32,7 @@ function getElements() {
     btnStart: document.getElementById('btn-start'),
     btnReplayTutorial: document.getElementById('btn-replay-tutorial'),
     btnControlsToggle: document.getElementById('btn-controls-toggle'),
+    btnMenuAudio: document.getElementById('btn-menu-audio'),
     levelButtons: [
       document.getElementById('btn-level-0'),
       document.getElementById('btn-level-1'),
@@ -49,6 +51,7 @@ function getElements() {
     btnResume: document.getElementById('btn-resume'),
     btnPauseRestart: document.getElementById('btn-pause-restart'),
     btnPauseTutorial: document.getElementById('btn-pause-tutorial'),
+    btnPauseAudio: document.getElementById('btn-pause-audio'),
     btnPauseControls: document.getElementById('btn-pause-controls'),
     btnPauseMenu: document.getElementById('btn-pause-menu'),
 
@@ -71,13 +74,23 @@ function getElements() {
     quickControlsOverlay: document.getElementById('quick-controls-overlay'),
     btnCloseQuickControls: document.getElementById('btn-close-quick-controls'),
 
+    audioOverlay: document.getElementById('audio-overlay'),
+    sliderMasterVol: document.getElementById('slider-master-vol'),
+    valMasterVol: document.getElementById('val-master-vol'),
+    sliderSfxVol: document.getElementById('slider-sfx-vol'),
+    valSfxVol: document.getElementById('val-sfx-vol'),
+    btnAudioMute: document.getElementById('btn-audio-mute'),
+    btnCloseAudio: document.getElementById('btn-close-audio'),
+
+    btnHudMute: document.getElementById('btn-hud-mute'),
+    btnHudAudio: document.getElementById('btn-hud-audio'),
     btnHudControls: document.getElementById('btn-hud-controls'),
     btnHudRestart: document.getElementById('btn-hud-restart'),
     btnHudPause: document.getElementById('btn-hud-pause'),
   };
 }
 
-function createUiController(els, state) {
+function createUiController(els, state, audio) {
   let lastMode = null;
   let lastLevelCode = null;
   let lastStabilityPct = null;
@@ -88,22 +101,39 @@ function createUiController(els, state) {
   let lastGyroSummary = null;
   let lastTutorialKey = null;
   let lastCampaignKey = null;
+  let lastAudioKey = null;
   let lastControlsModal = null;
+  let lastAudioModal = null;
   let lastMenuControlsExpanded = null;
 
   function sync(currentState) {
-    const { mode, level, stability, controlsModalOpen, menuControlsExpanded } = currentState;
+    const {
+      mode,
+      level,
+      stability,
+      controlsModalOpen,
+      audioModalOpen,
+      menuControlsExpanded,
+    } = currentState;
     const stabilityPct = Math.round(stability);
 
-    if (mode !== lastMode || controlsModalOpen !== lastControlsModal) {
-      els.menuOverlay.classList.toggle('hidden', mode !== GAME_STATES.MENU);
+    if (
+      mode !== lastMode ||
+      controlsModalOpen !== lastControlsModal ||
+      audioModalOpen !== lastAudioModal
+    ) {
+      els.menuOverlay.classList.toggle(
+        'hidden',
+        mode !== GAME_STATES.MENU || audioModalOpen
+      );
       els.pauseOverlay.classList.toggle(
         'hidden',
-        mode !== GAME_STATES.PAUSED || controlsModalOpen
+        mode !== GAME_STATES.PAUSED || controlsModalOpen || audioModalOpen
       );
       els.victoryOverlay.classList.toggle('hidden', mode !== GAME_STATES.VICTORY);
       els.failureOverlay.classList.toggle('hidden', mode !== GAME_STATES.FAILURE);
       els.quickControlsOverlay.classList.toggle('hidden', !controlsModalOpen);
+      els.audioOverlay.classList.toggle('hidden', !audioModalOpen);
 
       const showHud = mode === GAME_STATES.PLAYING || mode === GAME_STATES.PAUSED;
       els.hud.classList.toggle('hidden', !showHud);
@@ -145,6 +175,7 @@ function createUiController(els, state) {
 
       lastMode = mode;
       lastControlsModal = controlsModalOpen;
+      lastAudioModal = audioModalOpen;
     }
 
     if (menuControlsExpanded !== lastMenuControlsExpanded) {
@@ -345,18 +376,46 @@ function createUiController(els, state) {
       });
       lastCampaignKey = campaignKey;
     }
+
+    const aud = audio.getSettings();
+    const masterPct = Math.round(aud.masterVolume * 100);
+    const sfxPct = Math.round(aud.sfxVolume * 100);
+    const audKey = `${masterPct}|${sfxPct}|${aud.muted}`;
+    if (audKey !== lastAudioKey) {
+      els.sliderMasterVol.value = String(masterPct);
+      els.valMasterVol.textContent = `${masterPct}%`;
+      els.sliderSfxVol.value = String(sfxPct);
+      els.valSfxVol.textContent = `${sfxPct}%`;
+      els.btnAudioMute.textContent = aud.muted ? 'Unmute Audio' : 'Mute Audio';
+      els.btnHudMute.textContent = aud.muted ? '🔇' : '🔊';
+      els.btnHudMute.classList.toggle('muted', aud.muted);
+      lastAudioKey = audKey;
+    }
   }
+
+  const unlockAndClick = () => {
+    audio.unlock();
+    audio.playUiClick();
+  };
 
   // Bind UI button handlers
   els.btnStart.addEventListener('click', () => {
+    unlockAndClick();
     const startIdx = Math.min(state.unlockedLevel - 1, LEVELS.length - 1);
     state.startGame(startIdx);
     els.btnStart.blur();
   });
 
   els.btnReplayTutorial.addEventListener('click', () => {
+    unlockAndClick();
     state.replayTutorial();
     els.btnReplayTutorial.blur();
+  });
+
+  els.btnMenuAudio.addEventListener('click', () => {
+    unlockAndClick();
+    state.audioModalOpen = true;
+    els.btnMenuAudio.blur();
   });
 
   els.levelButtons.forEach((btn, idx) => {
@@ -397,7 +456,23 @@ function createUiController(els, state) {
     els.btnHudRestart.blur();
   });
 
+  els.btnHudMute.addEventListener('click', () => {
+    audio.unlock();
+    audio.toggleMute();
+    audio.playUiClick();
+    els.btnHudMute.blur();
+  });
+
+  els.btnHudAudio.addEventListener('click', () => {
+    unlockAndClick();
+    state.controlsModalOpen = false;
+    state.audioModalOpen = true;
+    els.btnHudAudio.blur();
+  });
+
   els.btnHudControls.addEventListener('click', () => {
+    unlockAndClick();
+    state.audioModalOpen = false;
     state.controlsModalOpen = true;
     els.btnHudControls.blur();
   });
@@ -411,19 +486,51 @@ function createUiController(els, state) {
   });
 
   els.btnPauseTutorial.addEventListener('click', () => {
+    unlockAndClick();
     state.replayTutorial();
   });
 
+  els.btnPauseAudio.addEventListener('click', () => {
+    unlockAndClick();
+    state.controlsModalOpen = false;
+    state.audioModalOpen = true;
+  });
+
   els.btnPauseControls.addEventListener('click', () => {
+    unlockAndClick();
+    state.audioModalOpen = false;
     state.controlsModalOpen = true;
   });
 
   els.btnPauseMenu.addEventListener('click', () => {
+    unlockAndClick();
     state.returnToMenu();
   });
 
   els.btnCloseQuickControls.addEventListener('click', () => {
+    unlockAndClick();
     state.controlsModalOpen = false;
+  });
+
+  els.sliderMasterVol.addEventListener('input', (e) => {
+    audio.unlock();
+    audio.setMasterVolume(Number(e.target.value) / 100);
+  });
+
+  els.sliderSfxVol.addEventListener('input', (e) => {
+    audio.unlock();
+    audio.setSfxVolume(Number(e.target.value) / 100);
+  });
+
+  els.btnAudioMute.addEventListener('click', () => {
+    audio.unlock();
+    audio.toggleMute();
+    audio.playUiClick();
+  });
+
+  els.btnCloseAudio.addEventListener('click', () => {
+    unlockAndClick();
+    state.audioModalOpen = false;
   });
 
   els.btnNextLevel.addEventListener('click', () => {
@@ -454,12 +561,23 @@ function bootstrap() {
   const state = new GameState();
   const input = new InputManager(els.canvas);
   const renderer = new Renderer(els.canvas);
-  const ui = createUiController(els, state);
+  const audio = new AudioSystem();
+  const ui = createUiController(els, state, audio);
+
+  // Ensure Web Audio unlocks cleanly only after user interaction
+  const unlockOnce = () => {
+    audio.unlock();
+    window.removeEventListener('pointerdown', unlockOnce);
+    window.removeEventListener('keydown', unlockOnce);
+  };
+  window.addEventListener('pointerdown', unlockOnce, { passive: true });
+  window.addEventListener('keydown', unlockOnce, { passive: true });
 
   const engine = new GameEngine({
     state,
     input,
     renderer,
+    audio,
     onUiSync: ui.sync,
   });
 

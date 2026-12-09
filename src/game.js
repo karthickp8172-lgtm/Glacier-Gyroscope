@@ -20,14 +20,17 @@ function approach(current, target, maxDelta) {
  * Core game loop, physics, collision handling, and state transitions.
  */
 export class GameEngine {
-  constructor({ state, input, renderer, onUiSync }) {
+  constructor({ state, input, renderer, audio = null, onUiSync }) {
     this.state = state;
     this.input = input;
     this.renderer = renderer;
+    this.audio = audio;
     this.onUiSync = onUiSync;
 
     this._rafId = null;
     this._lastTimestamp = 0;
+    this._prevJoltPhase = 'cooldown';
+    this._prevCornicePhase = 'cooldown';
     this._tick = this._tick.bind(this);
   }
 
@@ -52,11 +55,36 @@ export class GameEngine {
 
     this._handleGlobalInputs();
     this._update(dt);
+    this._syncContinuousAudio();
     this.renderer.render(this.state);
     this.onUiSync?.(this.state);
     this.input.endFrame();
 
     this._rafId = requestAnimationFrame(this._tick);
+  }
+
+  _syncContinuousAudio() {
+    if (!this.audio) return;
+    const { state } = this;
+    const windStrength = state.environment?.wind.currentStrength || 0;
+    const activeGyro = state.getActiveGyroscope();
+    const gyroSpin = activeGyro
+      ? Math.abs(activeGyro.outer.angularVelocity) +
+        Math.abs(activeGyro.inner.angularVelocity)
+      : 0;
+
+    this.audio.updateContinuous({
+      playing:
+        state.mode === GAME_STATES.PLAYING &&
+        !state.controlsModalOpen &&
+        !state.audioModalOpen,
+      paused:
+        state.mode === GAME_STATES.PAUSED ||
+        state.controlsModalOpen ||
+        state.audioModalOpen,
+      windStrength,
+      gyroSpin,
+    });
   }
 
   _handleGlobalInputs() {
@@ -68,14 +96,22 @@ export class GameEngine {
     state.pointer.active = input.pointer.active;
     state.pointer.down = input.pointer.down;
 
+    if (input.wasMutePressed()) {
+      this.audio?.unlock();
+      this.audio?.toggleMute();
+    }
+
     if (input.wasHelpPressed()) {
       if (state.mode === GAME_STATES.PLAYING || state.mode === GAME_STATES.PAUSED) {
+        state.audioModalOpen = false;
         state.controlsModalOpen = !state.controlsModalOpen;
       }
     }
 
     if (input.wasPausePressed()) {
-      if (state.controlsModalOpen) {
+      if (state.audioModalOpen) {
+        state.audioModalOpen = false;
+      } else if (state.controlsModalOpen) {
         state.controlsModalOpen = false;
       } else if (state.mode === GAME_STATES.PLAYING) {
         state.setMode(GAME_STATES.PAUSED);
@@ -113,7 +149,11 @@ export class GameEngine {
       }
     }
 
-    if (state.mode === GAME_STATES.PLAYING && !state.controlsModalOpen) {
+    if (
+      state.mode === GAME_STATES.PLAYING &&
+      !state.controlsModalOpen &&
+      !state.audioModalOpen
+    ) {
       state.elapsedTime += dt;
       this._updateGyroscopes(dt);
       this._updatePlatformsAndJolts(dt);
@@ -305,6 +345,7 @@ export class GameEngine {
 
       if (!wasAligned && gyro.isAligned) {
         state.spawnFrostPuff(gyro.x, gyro.y, 10);
+        this.audio?.playGyroLock();
       }
     });
   }
@@ -315,6 +356,21 @@ export class GameEngine {
 
     env.update(dt, state.tiltingPlatforms);
     const summary = env.getSummary();
+
+    if (summary.joltPhase === 'warning' && this._prevJoltPhase !== 'warning') {
+      this.audio?.playJoltWarning();
+    }
+    if (summary.joltJustStarted) {
+      this.audio?.playJoltImpact();
+    }
+    if (summary.cornicePhase === 'warning' && this._prevCornicePhase !== 'warning') {
+      this.audio?.playCorniceWarning();
+    }
+    if (summary.corniceJustStarted) {
+      this.audio?.playCorniceShear();
+    }
+    this._prevJoltPhase = summary.joltPhase;
+    this._prevCornicePhase = summary.cornicePhase;
 
     // Sync lightweight jolt/shear banner & tremor state
     if (summary.joltJustStarted) {
@@ -377,6 +433,8 @@ export class GameEngine {
         ? (playerCenterX - plat.getCenterX()) / (plat.width * 0.5)
         : 0;
 
+      const prevZone = plat.zone;
+      const prevSafe = plat.isSafeToCross;
       const externalTorque = env.getExternalTorque(plat.id);
       plat.update(dt, {
         playerOnPlatform,
@@ -389,6 +447,12 @@ export class GameEngine {
         externalTorque,
         joltDirection: summary.joltDirection,
       });
+
+      if (!prevSafe && plat.isSafeToCross) {
+        this.audio?.playPlatformStabilized();
+      } else if (prevZone === 'safe' && plat.zone !== 'safe') {
+        this.audio?.playPlatformDestabilized();
+      }
     }
   }
 
@@ -463,6 +527,7 @@ export class GameEngine {
       p.squashX = 0.85;
       p.squashY = 1.18;
       state.spawnFrostPuff(p.x + p.width / 2, p.y + p.height, 7);
+      this.audio?.playJump();
     }
 
     // Gravity
@@ -560,6 +625,7 @@ export class GameEngine {
         p.y + p.height,
         Math.round(4 + impact * 6)
       );
+      this.audio?.playLand(impact);
     }
 
     // Spring squash-and-stretch back to neutral
@@ -592,6 +658,7 @@ export class GameEngine {
           Math.sign(p.vx) || p.facing,
           2
         );
+        this.audio?.playFootstep(p.onBridge);
       }
     } else {
       p.strideBlend += (0 - p.strideBlend) * Math.min(1, dt * 11);
@@ -602,6 +669,7 @@ export class GameEngine {
           Math.sign(p.vx) || p.facing,
           1
         );
+        this.audio?.playIceSlide();
       }
     }
 
@@ -682,6 +750,7 @@ export class GameEngine {
 
     if (rectsOverlap(p, state.level.goal)) {
       state.completeCurrentLevel();
+      this.audio?.playVictory();
       return;
     }
 
@@ -689,6 +758,7 @@ export class GameEngine {
       state.stability = 0;
       state.failureReason = 'Fell into a glacial crevasse.';
       state.setMode(GAME_STATES.FAILURE);
+      this.audio?.playFailure();
       return;
     }
 
@@ -700,6 +770,7 @@ export class GameEngine {
       state.failureReason =
         'Ice bridge exceeded its critical tilt threshold for too long.';
       state.setMode(GAME_STATES.FAILURE);
+      this.audio?.playFailure();
     }
   }
 }
