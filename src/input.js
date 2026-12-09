@@ -1,0 +1,157 @@
+import { GAME_CONFIG } from './config.js';
+
+const PREVENT_DEFAULT_KEYS = new Set([
+  'Space',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+]);
+
+/**
+ * Handles keyboard and mouse input, mapping pointer coordinates to logical canvas space.
+ */
+export class InputManager {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.keysDown = new Set();
+    this.keysJustPressed = new Set();
+
+    this.pointer = {
+      x: GAME_CONFIG.canvas.width * 0.5,
+      y: GAME_CONFIG.canvas.height * 0.5,
+      active: false,
+      down: false,
+      justClicked: false,
+    };
+
+    this._onKeyDown = this._handleKeyDown.bind(this);
+    this._onKeyUp = this._handleKeyUp.bind(this);
+    this._onBlur = this._handleBlur.bind(this);
+    this._onMouseMove = this._handleMouseMove.bind(this);
+    this._onMouseLeave = this._handleMouseLeave.bind(this);
+    this._onMouseDown = this._handleMouseDown.bind(this);
+    this._onMouseUp = this._handleMouseUp.bind(this);
+
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
+
+    this.canvas.addEventListener('mousemove', this._onMouseMove);
+    this.canvas.addEventListener('mouseleave', this._onMouseLeave);
+    this.canvas.addEventListener('mousedown', this._onMouseDown);
+    window.addEventListener('mouseup', this._onMouseUp);
+  }
+
+  _handleKeyDown(event) {
+    if (PREVENT_DEFAULT_KEYS.has(event.code)) {
+      event.preventDefault();
+    }
+
+    if (!this.keysDown.has(event.code)) {
+      this.keysJustPressed.add(event.code);
+    }
+    this.keysDown.add(event.code);
+  }
+
+  _handleKeyUp(event) {
+    this.keysDown.delete(event.code);
+  }
+
+  _handleBlur() {
+    this.keysDown.clear();
+    this.keysJustPressed.clear();
+    this.pointer.down = false;
+  }
+
+  _updatePointerCoords(event) {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const scaleX = GAME_CONFIG.canvas.width / rect.width;
+    const scaleY = GAME_CONFIG.canvas.height / rect.height;
+
+    this.pointer.x = Math.max(
+      0,
+      Math.min(GAME_CONFIG.canvas.width, (event.clientX - rect.left) * scaleX)
+    );
+    this.pointer.y = Math.max(
+      0,
+      Math.min(GAME_CONFIG.canvas.height, (event.clientY - rect.top) * scaleY)
+    );
+    this.pointer.active = true;
+  }
+
+  _handleMouseMove(event) {
+    this._updatePointerCoords(event);
+  }
+
+  _handleMouseLeave() {
+    this.pointer.active = false;
+  }
+
+  _handleMouseDown(event) {
+    if (event.button !== 0) return;
+    this._updatePointerCoords(event);
+    this.pointer.down = true;
+    this.pointer.justClicked = true;
+  }
+
+  _handleMouseUp(event) {
+    if (event.button !== 0) return;
+    this.pointer.down = false;
+  }
+
+  isDown(code) {
+    return this.keysDown.has(code);
+  }
+
+  wasPressed(code) {
+    return this.keysJustPressed.has(code);
+  }
+
+  /**
+   * Returns normalized horizontal movement intent (-1, 0, or +1).
+   */
+  getMoveAxis() {
+    const left = this.isDown('ArrowLeft') || this.isDown('KeyA');
+    const right = this.isDown('ArrowRight') || this.isDown('KeyD');
+    if (left === right) return 0;
+    return right ? 1 : -1;
+  }
+
+  wasJumpPressed() {
+    return (
+      this.wasPressed('Space') ||
+      this.wasPressed('ArrowUp') ||
+      this.wasPressed('KeyW')
+    );
+  }
+
+  wasPausePressed() {
+    return this.wasPressed('KeyP') || this.wasPressed('Escape');
+  }
+
+  wasRestartPressed() {
+    return this.wasPressed('KeyR');
+  }
+
+  wasHelpPressed() {
+    return this.wasPressed('KeyH');
+  }
+
+  endFrame() {
+    this.keysJustPressed.clear();
+    this.pointer.justClicked = false;
+  }
+
+  destroy() {
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
+    this.canvas.removeEventListener('mousemove', this._onMouseMove);
+    this.canvas.removeEventListener('mouseleave', this._onMouseLeave);
+    this.canvas.removeEventListener('mousedown', this._onMouseDown);
+    window.removeEventListener('mouseup', this._onMouseUp);
+  }
+}

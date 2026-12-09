@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glacier Gyroscope</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="app" aria-label="Glacier Gyroscope Game Viewport">
+    <div id="stage-wrapper">
+      <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+      <!-- Active Gameplay HUD -->
+      <header id="hud" class="hud hidden" aria-label="Game Status HUD">
+        <div class="hud-group hud-left">
+          <div class="hud-card hud-level-card">
+            <span class="hud-label">Sector</span>
+            <span id="hud-level" class="hud-value">01 · Outer Ice Shelf</span>
+          </div>
+          <div class="hud-card hud-objective-card">
+            <span class="hud-label">Objective</span>
+            <span id="hud-objective" class="hud-value hud-objective-text">
+              Cross the crevasse shelf to reach the Extraction Beacon
+            </span>
+          </div>
+        </div>
+
+        <div class="hud-group hud-right">
+          <div class="hud-card hud-stability-card">
+            <div class="stability-header">
+              <span class="hud-label">Stability</span>
+              <span id="hud-stability-value" class="hud-value mono">100%</span>
+            </div>
+            <div class="stability-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <div id="hud-stability-bar" class="stability-fill"></div>
+            </div>
+          </div>
+
+          <div class="hud-actions">
+            <button id="btn-hud-controls" class="icon-btn" type="button" title="Controls & Instructions (H)">
+              ?
+            </button>
+            <button id="btn-hud-restart" class="icon-btn" type="button" title="Restart Sector (R)">
+              ↻
+            </button>
+            <button id="btn-hud-pause" class="icon-btn" type="button" title="Pause (P / Esc)">
+              ❚❚
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Title / Main Menu Overlay -->
+      <section id="menu-overlay" class="overlay" aria-label="Title Screen">
+        <div class="overlay-card menu-card">
+          <div class="crest-row">
+            <svg class="gyro-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <circle cx="32" cy="32" r="27" stroke="currentColor" stroke-opacity="0.35" stroke-width="2" />
+              <ellipse cx="32" cy="32" rx="22" ry="10" transform="rotate(-24 32 32)" stroke="#7ce8ff" stroke-width="2.2" />
+              <ellipse cx="32" cy="32" rx="22" ry="10" transform="rotate(24 32 32)" stroke="#b8f4ff" stroke-width="1.8" />
+              <circle cx="32" cy="32" r="5" fill="#7ce8ff" />
+            </svg>
+            <span class="eyebrow">Phase 01 · Alpine Navigation Foundation</span>
+          </div>
+
+          <h1 class="game-title">Glacier Gyroscope</h1>
+          <p class="game-subtitle">
+            Traverse fractured ice shelves, monitor structural stability, and cross crevasse bridges
+            beneath the sweeping glacier searchlight.
+          </p>
+
+          <div class="menu-actions">
+            <button id="btn-start" class="btn btn-primary" type="button">
+              Start Game
+            </button>
+            <button id="btn-controls-toggle" class="btn btn-secondary" type="button" aria-expanded="true">
+              Controls &amp; Instructions
+            </button>
+          </div>
+
+          <div id="controls-panel" class="controls-panel">
+            <div class="controls-grid">
+              <div class="controls-col">
+                <h2>Controls</h2>
+                <ul class="key-list">
+                  <li>
+                    <span class="kbd-group"><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></span>
+                    <span>Move across ice shelves</span>
+                  </li>
+                  <li>
+                    <span class="kbd-group"><kbd>W</kbd><kbd>↑</kbd> or <kbd>Space</kbd></span>
+                    <span>Jump over crevasse gaps</span>
+                  </li>
+                  <li>
+                    <span class="kbd-group"><kbd>Mouse</kbd></span>
+                    <span>Track pointer &amp; spotlight reticle</span>
+                  </li>
+                  <li>
+                    <span class="kbd-group"><kbd>P</kbd> / <kbd>Esc</kbd> &amp; <kbd>R</kbd></span>
+                    <span>Pause game / Instant restart</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="controls-col">
+                <h2>Mission Brief</h2>
+                <p class="brief-copy">
+                  Guide the alpine explorer from the drop shelf to the glowing
+                  <strong>Extraction Beacon</strong> on the far ridge. Avoid falling into open
+                  crevasses and watch bridge stability during glacial tremors.
+                </p>
+                <p class="brief-note">
+                  Foundation build: Core physics, collision, HUD, and arena systems active.
+                  Full gimbal precession rings unlock in upcoming phases.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="pause-overlay" class="overlay hidden" aria-label="Pause Menu">
+        <div class="overlay-card compact-card">
+          <span class="eyebrow">Simulation Suspended</span>
+          <h2 class="overlay-title">Paused</h2>
+          <p id="pause-sector-label" class="overlay-desc">Sector 01 · Outer Ice Shelf</p>
+          <div class="overlay-actions">
+            <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
+            <button id="btn-pause-restart" class="btn btn-secondary" type="button">Restart Sector</button>
+            <button id="btn-pause-controls" class="btn btn-ghost" type="button">Controls &amp; Instructions</button>
+            <button id="btn-pause-menu" class="btn btn-ghost" type="button">Return to Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Victory Overlay -->
+      <section id="victory-overlay" class="overlay hidden" aria-label="Sector Complete">
+        <div class="overlay-card compact-card victory-card">
+          <span class="eyebrow accent-cyan">Extraction Beacon Reached</span>
+          <h2 class="overlay-title">Sector Stabilized</h2>
+          <p id="victory-summary" class="overlay-desc">
+            You crossed the glacier shelf safely.
+          </p>
+          <div class="stats-row">
+            <div class="stat-box">
+              <span class="stat-label">Stability</span>
+              <span id="victory-stability" class="stat-value mono">100%</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Time</span>
+              <span id="victory-time" class="stat-value mono">0.0s</span>
+            </div>
+          </div>
+          <div class="overlay-actions">
+            <button id="btn-next-level" class="btn btn-primary" type="button">Next Sector</button>
+            <button id="btn-victory-restart" class="btn btn-secondary" type="button">Replay Sector</button>
+            <button id="btn-victory-menu" class="btn btn-ghost" type="button">Return to Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Failure Overlay -->
+      <section id="failure-overlay" class="overlay hidden" aria-label="Sector Failed">
+        <div class="overlay-card compact-card failure-card">
+          <span class="eyebrow accent-danger">Expedition Lost</span>
+          <h2 class="overlay-title">Traversal Failed</h2>
+          <p id="failure-reason" class="overlay-desc">
+            Lost footing in a glacial crevasse.
+          </p>
+          <div class="overlay-actions">
+            <button id="btn-failure-restart" class="btn btn-primary" type="button">Instant Restart</button>
+            <button id="btn-failure-menu" class="btn btn-ghost" type="button">Return to Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quick Controls Modal (accessible during gameplay/pause) -->
+      <section id="quick-controls-overlay" class="overlay hidden" aria-label="Controls Reference">
+        <div class="overlay-card compact-card controls-modal-card">
+          <span class="eyebrow">Field Manual</span>
+          <h2 class="overlay-title">Controls &amp; Instructions</h2>
+          <ul class="key-list modal-key-list">
+            <li>
+              <span class="kbd-group"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span>
+              <span>Move left &amp; right</span>
+            </li>
+            <li>
+              <span class="kbd-group"><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>Space</kbd></span>
+              <span>Jump</span>
+            </li>
+            <li>
+              <span class="kbd-group"><kbd>Mouse</kbd></span>
+              <span>Aim spotlight reticle</span>
+            </li>
+            <li>
+              <span class="kbd-group"><kbd>R</kbd></span>
+              <span>Instant sector restart</span>
+            </li>
+            <li>
+              <span class="kbd-group"><kbd>P</kbd> / <kbd>Esc</kbd></span>
+              <span>Pause / Resume</span>
+            </li>
+          </ul>
+          <p class="brief-copy modal-brief">
+            Reach the glowing cyan Extraction Beacon on the right ridge without falling into a crevasse
+            or letting bridge stability drop to 0%.
+          </p>
+          <div class="overlay-actions">
+            <button id="btn-close-quick-controls" class="btn btn-primary" type="button">Back</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

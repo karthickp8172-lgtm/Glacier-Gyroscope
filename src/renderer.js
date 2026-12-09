@@ -1,0 +1,540 @@
+import { GAME_CONFIG, GAME_STATES } from './config.js';
+
+/**
+ * Renders the alpine puzzle arena, atmospheric background, platforms,
+ * placeholder gyroscope anchors, player, spotlight cone, and particles.
+ */
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.logicalWidth = GAME_CONFIG.canvas.width;
+    this.logicalHeight = GAME_CONFIG.canvas.height;
+    this.dpr = 1;
+
+    this.resize();
+  }
+
+  /**
+   * Scales backing canvas buffer to match container size & devicePixelRatio
+   * while keeping drawing commands in 1280x720 logical coordinates.
+   */
+  resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    const cssWidth = rect.width || this.logicalWidth;
+    const cssHeight = rect.height || this.logicalHeight;
+
+    this.dpr = Math.min(window.devicePixelRatio || 1, GAME_CONFIG.canvas.maxDpr);
+    const targetWidth = Math.max(1, Math.round(cssWidth * this.dpr));
+    const targetHeight = Math.max(1, Math.round(cssHeight * this.dpr));
+
+    if (this.canvas.width !== targetWidth || this.canvas.height !== targetHeight) {
+      this.canvas.width = targetWidth;
+      this.canvas.height = targetHeight;
+    }
+
+    const scaleX = targetWidth / this.logicalWidth;
+    const scaleY = targetHeight / this.logicalHeight;
+    this.ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+  }
+
+  render(state) {
+    const { ctx } = this;
+    const { width, height } = GAME_CONFIG.canvas;
+
+    ctx.save();
+    ctx.clearRect(0, 0, width, height);
+
+    // Subtle camera jitter during glacial tremors while playing
+    if (state.mode === GAME_STATES.PLAYING && state.tremorActive) {
+      const shakeX = (Math.random() - 0.5) * 3.5;
+      const shakeY = (Math.random() - 0.5) * 2.5;
+      ctx.translate(shakeX, shakeY);
+    }
+
+    this._drawSkyAndAurora(ctx, state);
+    this._drawMountains(ctx);
+    this._drawCrevasses(ctx, state);
+    this._drawFloors(ctx, state);
+    this._drawGyroAnchors(ctx, state);
+    this._drawPlatforms(ctx, state);
+    this._drawGoalBeacon(ctx, state);
+    this._drawPlayer(ctx, state);
+    this._drawParticles(ctx, state);
+    this._drawSpotlight(ctx, state);
+    this._drawPointerReticle(ctx, state);
+
+    ctx.restore();
+  }
+
+  _drawSkyAndAurora(ctx, state) {
+    const { width, height } = GAME_CONFIG.canvas;
+    const { theme } = GAME_CONFIG;
+
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+    skyGrad.addColorStop(0, theme.skyTop);
+    skyGrad.addColorStop(0.55, theme.skyMid);
+    skyGrad.addColorStop(1, theme.skyHorizon);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Twinkling stars
+    for (const star of state.stars) {
+      const twinkle = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(state.ambientTime * 1.8 + star.twinkleOffset));
+      ctx.fillStyle = `rgba(210, 245, 255, ${twinkle.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Soft aurora ribbons
+    ctx.save();
+    const t = state.ambientTime * 0.45;
+    for (let band = 0; band < 2; band += 1) {
+      ctx.beginPath();
+      const baseY = 125 + band * 55;
+      ctx.moveTo(0, baseY);
+      for (let x = 0; x <= width; x += 64) {
+        const wave =
+          Math.sin(x * 0.005 + t + band * 1.7) * 26 +
+          Math.cos(x * 0.011 - t * 0.8) * 14;
+        ctx.lineTo(x, baseY + wave);
+      }
+      ctx.lineTo(width, baseY + 130);
+      ctx.lineTo(0, baseY + 130);
+      ctx.closePath();
+
+      const auroraGrad = ctx.createLinearGradient(0, baseY - 30, 0, baseY + 130);
+      auroraGrad.addColorStop(0, 'rgba(92, 225, 230, 0)');
+      auroraGrad.addColorStop(0.45, band === 0 ? theme.auroraPrimary : theme.auroraSecondary);
+      auroraGrad.addColorStop(1, 'rgba(92, 225, 230, 0)');
+      ctx.fillStyle = auroraGrad;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawMountains(ctx) {
+    const { width, height } = GAME_CONFIG.canvas;
+    const { theme } = GAME_CONFIG;
+
+    // Far mountain range
+    const farPeaks = [
+      [0, 490], [110, 355], [240, 430], [385, 295], [530, 420],
+      [690, 275], [840, 395], [990, 305], [1145, 390], [width, 330], [width, height], [0, height],
+    ];
+    ctx.fillStyle = theme.mountainFar;
+    ctx.beginPath();
+    ctx.moveTo(farPeaks[0][0], farPeaks[0][1]);
+    for (let i = 1; i < farPeaks.length; i += 1) {
+      ctx.lineTo(farPeaks[i][0], farPeaks[i][1]);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Mid mountain range with glacial ridge highlight
+    const midPeaks = [
+      [0, 520], [95, 435], [215, 490], [340, 385], [475, 485],
+      [615, 370], [775, 470], [920, 390], [1075, 475], [1205, 405], [width, 465], [width, height], [0, height],
+    ];
+    ctx.fillStyle = theme.mountainMid;
+    ctx.beginPath();
+    ctx.moveTo(midPeaks[0][0], midPeaks[0][1]);
+    for (let i = 1; i < midPeaks.length; i += 1) {
+      ctx.lineTo(midPeaks[i][0], midPeaks[i][1]);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(155, 228, 255, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < midPeaks.length - 2; i += 1) {
+      const [px, py] = midPeaks[i];
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  _drawCrevasses(ctx, state) {
+    const { height } = GAME_CONFIG.canvas;
+    const { theme } = GAME_CONFIG;
+
+    for (const crevasse of state.level.crevasses) {
+      const abyssGrad = ctx.createLinearGradient(0, 500, 0, height);
+      abyssGrad.addColorStop(0, 'rgba(5, 16, 30, 0)');
+      abyssGrad.addColorStop(0.28, theme.crevasseTop);
+      abyssGrad.addColorStop(1, theme.crevasseBottom);
+
+      ctx.fillStyle = abyssGrad;
+      ctx.fillRect(crevasse.x, 500, crevasse.width, height - 500);
+
+      // Rising glacial mist inside the crevasse
+      const mistOffset = Math.sin(state.ambientTime * 1.1 + crevasse.x * 0.01) * 8;
+      const mistGrad = ctx.createLinearGradient(0, height - 110, 0, height);
+      mistGrad.addColorStop(0, 'rgba(108, 229, 255, 0)');
+      mistGrad.addColorStop(1, theme.crevasseMist);
+      ctx.fillStyle = mistGrad;
+      ctx.fillRect(crevasse.x, height - 105 + mistOffset, crevasse.width, 115);
+
+      // Subtle warning chevron markers on crevasse rim
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(crevasse.x + 8, height - 18);
+      ctx.lineTo(crevasse.x + crevasse.width - 8, height - 18);
+      ctx.stroke();
+    }
+  }
+
+  _drawFloors(ctx, state) {
+    const { theme } = GAME_CONFIG;
+
+    for (const floor of state.level.floors) {
+      const bodyGrad = ctx.createLinearGradient(0, floor.y, 0, floor.y + floor.height);
+      bodyGrad.addColorStop(0, theme.iceBodyTop);
+      bodyGrad.addColorStop(1, theme.iceBodyBottom);
+
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(floor.x, floor.y, floor.width, floor.height);
+
+      // Diagonal crystalline facet stripes
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(floor.x, floor.y, floor.width, floor.height);
+      ctx.clip();
+
+      ctx.fillStyle = 'rgba(148, 230, 255, 0.06)';
+      for (let fx = floor.x - 40; fx < floor.x + floor.width + 60; fx += 68) {
+        ctx.beginPath();
+        ctx.moveTo(fx, floor.y + 12);
+        ctx.lineTo(fx + 26, floor.y + 12);
+        ctx.lineTo(fx - 18, floor.y + floor.height);
+        ctx.lineTo(fx - 44, floor.y + floor.height);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Frosted top snow/ice crust
+      const crustGrad = ctx.createLinearGradient(0, floor.y, 0, floor.y + 12);
+      crustGrad.addColorStop(0, theme.iceSurfaceTop);
+      crustGrad.addColorStop(1, theme.iceSurfaceMid);
+      ctx.fillStyle = crustGrad;
+      ctx.fillRect(floor.x, floor.y, floor.width, 10);
+
+      // Crisp ice edge outline
+      ctx.strokeStyle = theme.iceEdgeStroke;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(floor.x + 0.5, floor.y + 0.5, floor.width - 1, floor.height - 1);
+    }
+  }
+
+  _drawGyroAnchors(ctx, state) {
+    for (const anchor of state.level.gyroAnchors) {
+      ctx.save();
+      ctx.translate(anchor.x, anchor.y);
+
+      // Outer gimbal placeholder ring
+      const pulse = 0.22 + 0.08 * Math.sin(state.ambientTime * 2.2);
+      ctx.strokeStyle = `rgba(124, 232, 255, ${pulse.toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, anchor.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner rotating reticle ring (visual foreshadowing for future gyroscope phase)
+      ctx.setLineDash([]);
+      ctx.rotate(state.ambientTime * 0.65);
+      ctx.strokeStyle = 'rgba(168, 240, 255, 0.34)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, anchor.radius * 0.78, anchor.radius * 0.34, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  _drawPlatforms(ctx, state) {
+    const { theme } = GAME_CONFIG;
+
+    for (const plat of state.level.platforms) {
+      const cx = plat.x + plat.width / 2;
+      const cy = plat.y + plat.height / 2;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(plat.tiltRad || 0);
+
+      const hw = plat.width / 2;
+      const hh = plat.height / 2;
+      const isBridge = plat.kind === 'bridge';
+
+      // Platform body
+      ctx.fillStyle = isBridge ? theme.platformBridgeBody : '#184467';
+      ctx.beginPath();
+      ctx.roundRect(-hw, -hh, plat.width, plat.height, 5);
+      ctx.fill();
+
+      // Top ice/alloy surface strip
+      ctx.fillStyle = isBridge ? theme.platformBridgeTop : theme.platformIceTop;
+      ctx.beginPath();
+      ctx.roundRect(-hw, -hh, plat.width, 7, [5, 5, 1, 1]);
+      ctx.fill();
+
+      // Border
+      ctx.strokeStyle = isBridge ? 'rgba(124, 232, 255, 0.75)' : 'rgba(198, 244, 255, 0.6)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(-hw, -hh, plat.width, plat.height, 5);
+      ctx.stroke();
+
+      // Mechanical hub detail on crevasse-bridge platforms
+      if (isBridge) {
+        ctx.fillStyle = '#7ce8ff';
+        ctx.beginPath();
+        ctx.arc(0, 2, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  _drawGoalBeacon(ctx, state) {
+    const { goal } = state.level;
+    const { theme } = GAME_CONFIG;
+    const cx = goal.x + goal.width / 2;
+    const baseY = goal.y + goal.height;
+    const pulse = 0.5 + 0.5 * Math.sin(state.ambientTime * 3.4);
+
+    ctx.save();
+
+    // Vertical extraction beam
+    const beamGrad = ctx.createLinearGradient(0, goal.y - 120, 0, baseY);
+    beamGrad.addColorStop(0, 'rgba(124, 232, 255, 0)');
+    beamGrad.addColorStop(0.6, `rgba(124, 232, 255, ${(0.14 + pulse * 0.1).toFixed(3)})`);
+    beamGrad.addColorStop(1, 'rgba(124, 232, 255, 0.34)');
+    ctx.fillStyle = beamGrad;
+    ctx.fillRect(cx - 18, goal.y - 120, 36, goal.height + 120);
+
+    // Base pedestal
+    ctx.fillStyle = '#123452';
+    ctx.strokeStyle = 'rgba(168, 240, 255, 0.65)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(goal.x + 6, baseY - 14, goal.width - 12, 14, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pylon spine
+    ctx.fillStyle = '#1e4e73';
+    ctx.fillRect(cx - 5, goal.y + 18, 10, goal.height - 32);
+
+    // Floating crystalline core
+    const coreY = goal.y + 22 + Math.sin(state.ambientTime * 2.5) * 4;
+    ctx.fillStyle = theme.beaconGlow;
+    ctx.beginPath();
+    ctx.arc(cx, coreY, 18 + pulse * 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = theme.beaconCore;
+    ctx.beginPath();
+    ctx.moveTo(cx, coreY - 13);
+    ctx.lineTo(cx + 10, coreY);
+    ctx.lineTo(cx, coreY + 13);
+    ctx.lineTo(cx - 10, coreY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Label tag
+    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(202, 244, 255, 0.82)';
+    ctx.fillText('BEACON', cx, goal.y - 6);
+
+    ctx.restore();
+  }
+
+  _drawPlayer(ctx, state) {
+    const p = state.player;
+    const { theme } = GAME_CONFIG;
+    const cx = p.x + p.width / 2;
+    const bottomY = p.y + p.height;
+
+    ctx.save();
+
+    // Subtle ground contact shadow
+    if (p.onGround) {
+      ctx.fillStyle = 'rgba(2, 10, 20, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(cx, bottomY + 1, p.width * 0.46, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Articulated placeholder legs
+    const stride = p.onGround ? Math.sin(p.walkCycle) * 5 : 4;
+    ctx.strokeStyle = '#0e2c47';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, bottomY - 16);
+    ctx.lineTo(cx - 5 - stride, bottomY - 2);
+    ctx.moveTo(cx + 5, bottomY - 16);
+    ctx.lineTo(cx + 5 + stride, bottomY - 2);
+    ctx.stroke();
+
+    // Insulated expedition parka torso
+    ctx.fillStyle = theme.playerCoat;
+    ctx.beginPath();
+    ctx.roundRect(p.x + 4, p.y + 16, p.width - 8, 24, 7);
+    ctx.fill();
+
+    // Shoulder / pack trim
+    ctx.fillStyle = '#0d3150';
+    ctx.beginPath();
+    ctx.roundRect(p.facing > 0 ? p.x + 2 : p.x + p.width - 10, p.y + 19, 8, 17, 3);
+    ctx.fill();
+
+    // Helmet & glowing visor
+    ctx.fillStyle = theme.playerTrim;
+    ctx.beginPath();
+    ctx.arc(cx, p.y + 11, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#092238';
+    const visorX = p.facing > 0 ? cx + 1 : cx - 10;
+    ctx.beginPath();
+    ctx.roundRect(visorX, p.y + 7, 9, 6, 3);
+    ctx.fill();
+
+    ctx.fillStyle = theme.playerVisor;
+    ctx.beginPath();
+    ctx.roundRect(visorX + (p.facing > 0 ? 2 : 1), p.y + 8.5, 6, 3, 1.5);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  _drawParticles(ctx, state) {
+    // Frost puffs from jumps & landings
+    for (const puff of state.frostPuffs) {
+      const alpha = Math.max(0, puff.life / puff.maxLife) * 0.7;
+      ctx.fillStyle = `rgba(196, 244, 255, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(puff.x, puff.y, puff.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Ambient falling snow
+    for (const flake of state.snow) {
+      ctx.fillStyle = `rgba(220, 246, 255, ${flake.alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  _drawSpotlight(ctx, state) {
+    const { spotlight } = state;
+    const { width, height } = GAME_CONFIG.canvas;
+    const { theme } = GAME_CONFIG;
+
+    ctx.save();
+
+    // Overhead spotlight tower mount
+    ctx.fillStyle = '#153a5b';
+    ctx.strokeStyle = 'rgba(166, 240, 255, 0.5)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(spotlight.originX - 18, 0, 36, 24, [0, 0, 8, 8]);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#9eeeff';
+    ctx.beginPath();
+    ctx.arc(spotlight.originX, spotlight.originY - 6, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Spotlight cone geometry
+    const leftAngle = spotlight.angle - spotlight.coneHalfAngle;
+    const rightAngle = spotlight.angle + spotlight.coneHalfAngle;
+    const lx = spotlight.originX + Math.cos(leftAngle) * spotlight.range;
+    const ly = spotlight.originY + Math.sin(leftAngle) * spotlight.range;
+    const rx = spotlight.originX + Math.cos(rightAngle) * spotlight.range;
+    const ry = spotlight.originY + Math.sin(rightAngle) * spotlight.range;
+
+    // Subtle shadow veil outside the illuminated cone
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.moveTo(spotlight.originX, spotlight.originY);
+    ctx.lineTo(lx, ly);
+    ctx.lineTo(rx, ry);
+    ctx.closePath();
+    ctx.fillStyle = theme.shadowVeil;
+    ctx.fill('evenodd');
+
+    // Illuminated volumetric beam inside cone
+    const beamGrad = ctx.createRadialGradient(
+      spotlight.originX,
+      spotlight.originY,
+      10,
+      spotlight.originX,
+      spotlight.originY,
+      spotlight.range
+    );
+    beamGrad.addColorStop(0, 'rgba(182, 245, 255, 0.24)');
+    beamGrad.addColorStop(0.65, theme.spotlightColor);
+    beamGrad.addColorStop(1, 'rgba(166, 240, 255, 0)');
+
+    ctx.beginPath();
+    ctx.moveTo(spotlight.originX, spotlight.originY);
+    ctx.lineTo(lx, ly);
+    ctx.lineTo(rx, ry);
+    ctx.closePath();
+    ctx.fillStyle = beamGrad;
+    ctx.fill();
+
+    // Crisp cone boundary edges
+    ctx.strokeStyle = theme.spotlightEdge;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(spotlight.originX, spotlight.originY);
+    ctx.lineTo(lx, ly);
+    ctx.moveTo(spotlight.originX, spotlight.originY);
+    ctx.lineTo(rx, ry);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  _drawPointerReticle(ctx, state) {
+    if (state.mode !== GAME_STATES.PLAYING || !state.pointer.active) return;
+
+    const { x, y } = state.pointer;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = 'rgba(124, 232, 255, 0.62)';
+    ctx.lineWidth = 1.25;
+
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-15, 0);
+    ctx.lineTo(-6, 0);
+    ctx.moveTo(6, 0);
+    ctx.lineTo(15, 0);
+    ctx.moveTo(0, -15);
+    ctx.lineTo(0, -6);
+    ctx.moveTo(0, 6);
+    ctx.lineTo(0, 15);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
