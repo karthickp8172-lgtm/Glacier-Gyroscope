@@ -11,8 +11,12 @@ function getElements() {
     canvas: document.getElementById('game-canvas'),
     hud: document.getElementById('hud'),
     hudLevel: document.getElementById('hud-level'),
+    hudTimer: document.getElementById('hud-timer'),
+    hudCompletionStatus: document.getElementById('hud-completion-status'),
     hudSpotlightStatus: document.getElementById('hud-spotlight-status'),
     hudObjective: document.getElementById('hud-objective'),
+    hudCheckpoints: document.getElementById('hud-checkpoints'),
+    hudEnvCard: document.getElementById('hud-env-card'),
     hudEnvBadge: document.getElementById('hud-env-badge'),
     hudEnvReadout: document.getElementById('hud-env-readout'),
     hudGyroLabel: document.getElementById('hud-gyro-label'),
@@ -93,6 +97,8 @@ function getElements() {
 function createUiController(els, state, audio) {
   let lastMode = null;
   let lastLevelCode = null;
+  let lastElapsedText = null;
+  let lastCheckpointsKey = null;
   let lastStabilityPct = null;
   let lastLanesKey = null;
   let lastStabilityTrendKey = null;
@@ -122,24 +128,33 @@ function createUiController(els, state, audio) {
       controlsModalOpen !== lastControlsModal ||
       audioModalOpen !== lastAudioModal
     ) {
-      els.menuOverlay.classList.toggle(
-        'hidden',
-        mode !== GAME_STATES.MENU || audioModalOpen
-      );
-      els.pauseOverlay.classList.toggle(
-        'hidden',
-        mode !== GAME_STATES.PAUSED || controlsModalOpen || audioModalOpen
-      );
-      els.victoryOverlay.classList.toggle('hidden', mode !== GAME_STATES.VICTORY);
-      els.failureOverlay.classList.toggle('hidden', mode !== GAME_STATES.FAILURE);
-      els.quickControlsOverlay.classList.toggle('hidden', !controlsModalOpen);
-      els.audioOverlay.classList.toggle('hidden', !audioModalOpen);
+      const hideMenu = mode !== GAME_STATES.MENU || audioModalOpen;
+      const hidePause = mode !== GAME_STATES.PAUSED || controlsModalOpen || audioModalOpen;
+      const hideVictory = mode !== GAME_STATES.VICTORY;
+      const hideFailure = mode !== GAME_STATES.FAILURE;
+      const hideControls = !controlsModalOpen;
+      const hideAudio = !audioModalOpen;
+
+      els.menuOverlay.classList.toggle('hidden', hideMenu);
+      els.pauseOverlay.classList.toggle('hidden', hidePause);
+      els.victoryOverlay.classList.toggle('hidden', hideVictory);
+      els.failureOverlay.classList.toggle('hidden', hideFailure);
+      els.quickControlsOverlay.classList.toggle('hidden', hideControls);
+      els.audioOverlay.classList.toggle('hidden', hideAudio);
+
+      els.menuOverlay.setAttribute('aria-hidden', String(hideMenu));
+      els.pauseOverlay.setAttribute('aria-hidden', String(hidePause));
+      els.victoryOverlay.setAttribute('aria-hidden', String(hideVictory));
+      els.failureOverlay.setAttribute('aria-hidden', String(hideFailure));
+      els.quickControlsOverlay.setAttribute('aria-hidden', String(hideControls));
+      els.audioOverlay.setAttribute('aria-hidden', String(hideAudio));
 
       const showHud = mode === GAME_STATES.PLAYING || mode === GAME_STATES.PAUSED;
       els.hud.classList.toggle('hidden', !showHud);
+      els.hud.setAttribute('aria-hidden', String(!showHud));
 
       if (mode === GAME_STATES.PAUSED) {
-        els.pauseSectorLabel.textContent = `Sector ${level.code} · ${level.name}`;
+        els.pauseSectorLabel.textContent = `Sector ${level.code} · ${level.name} (${currentState.elapsedTime.toFixed(1)}s)`;
       }
 
       if (mode === GAME_STATES.VICTORY) {
@@ -188,6 +203,32 @@ function createUiController(els, state, audio) {
       els.hudLevel.textContent = `${level.code} · ${level.name}`;
       els.hudObjective.textContent = level.objective;
       lastLevelCode = level.code;
+    }
+
+    const elapsedText = `${currentState.elapsedTime.toFixed(1)}s`;
+    if (elapsedText !== lastElapsedText) {
+      els.hudTimer.textContent = elapsedText;
+      lastElapsedText = elapsedText;
+    }
+
+    const cpState = currentState.getCheckpoints();
+    const cpKey = `${cpState.completionStatus}|${cpState.items.map((c) => `${c.label}:${c.status}`).join(',')}`;
+    if (cpKey !== lastCheckpointsKey) {
+      els.hudCompletionStatus.textContent = cpState.completionStatus;
+      els.hudCompletionStatus.classList.toggle(
+        'ready',
+        cpState.completionStatus === 'BEACON READY' ||
+          cpState.completionStatus === 'CLEARED'
+      );
+
+      els.hudCheckpoints.innerHTML = '';
+      for (const item of cpState.items) {
+        const pill = document.createElement('span');
+        pill.className = `cp-pill ${item.status}`;
+        pill.textContent = item.status === 'done' ? `✓ ${item.label}` : item.label;
+        els.hudCheckpoints.appendChild(pill);
+      }
+      lastCheckpointsKey = cpKey;
     }
 
     if (stabilityPct !== lastStabilityPct) {
@@ -300,6 +341,14 @@ function createUiController(els, state, audio) {
         els.hudEnvBadge.textContent = env.statusLabel;
         els.hudEnvBadge.className = `env-badge ${env.statusKind}`;
         els.hudEnvReadout.textContent = env.readoutText;
+        els.hudEnvCard.classList.toggle(
+          'alert-warn',
+          env.statusKind === 'jolt-warning'
+        );
+        els.hudEnvCard.classList.toggle(
+          'alert-danger',
+          env.statusKind === 'jolt-active'
+        );
         lastEnvSummaryKey = envKey;
       }
     }

@@ -23,15 +23,20 @@
           <div class="hud-card hud-level-card">
             <div class="stability-header">
               <span class="hud-label">Sector</span>
+              <span id="hud-timer" class="hud-timer mono">00.0s</span>
               <span id="hud-spotlight-status" class="vis-badge dark">BEACON DARK</span>
             </div>
-            <span id="hud-level" class="hud-value">01 · Outer Ice Shelf</span>
+            <div class="level-title-row">
+              <span id="hud-level" class="hud-value">01 · Gyroscope Fundamentals</span>
+              <span id="hud-completion-status" class="status-pill">0/3 DONE</span>
+            </div>
           </div>
           <div class="hud-card hud-objective-card">
-            <span class="hud-label">Objective</span>
+            <span class="hud-label">Objective &amp; Checkpoints</span>
             <span id="hud-objective" class="hud-value hud-objective-text">
               Cross the crevasse shelf to reach the Extraction Beacon
             </span>
+            <div id="hud-checkpoints" class="checkpoints-strip" aria-label="Level Checkpoints"></div>
           </div>
         </div>
 
@@ -109,11 +114,11 @@
           <div class="crest-row">
             <svg class="gyro-crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
               <circle cx="32" cy="32" r="27" stroke="currentColor" stroke-opacity="0.35" stroke-width="2" />
-              <ellipse cx="32" cy="32" rx="22" ry="10" transform="rotate(-24 32 32)" stroke="#7ce8ff" stroke-width="2.2" />
-              <ellipse cx="32" cy="32" rx="22" ry="10" transform="rotate(24 32 32)" stroke="#b8f4ff" stroke-width="1.8" />
+              <ellipse class="crest-ring-a" cx="32" cy="32" rx="22" ry="10" transform="rotate(-24 32 32)" stroke="#7ce8ff" stroke-width="2.2" />
+              <ellipse class="crest-ring-b" cx="32" cy="32" rx="22" ry="10" transform="rotate(24 32 32)" stroke="#b8f4ff" stroke-width="1.8" />
               <circle cx="32" cy="32" r="5" fill="#7ce8ff" />
             </svg>
-            <span class="eyebrow">Phase 12 · Alpine Soundscape &amp; Audio Feedback</span>
+            <span class="eyebrow">Alpine Gimbal Puzzle Expedition</span>
           </div>
 
           <h1 class="game-title">Glacier Gyroscope</h1>
@@ -195,8 +200,9 @@
                   exert directional torque onto bridges that aligned gyroscopes cleanly absorb.
                 </p>
                 <p class="brief-note">
-                  Phase 12 active: Procedural alpine wind &amp; snow ambience, gimbal resonance,
-                  hazard/stabilization cues, icy footsteps, and persisted volume/mute settings.
+                  Use <kbd>Q</kbd>/<kbd>E</kbd>, <kbd>Z</kbd>/<kbd>C</kbd>, or mouse drag to
+                  coordinate gimbal rings, watch checkpoints and hazard alerts, and press <kbd>M</kbd>
+                  anytime to mute audio.
                 </p>
               </div>
             </div>

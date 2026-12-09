@@ -367,6 +367,68 @@ export class GameState {
     };
   }
 
+  /**
+   * Computes live objective checkpoints and completion status for the active level.
+   */
+  getCheckpoints() {
+    const levelId = this.level?.id || 1;
+    const p = this.player;
+    const plats = this.tiltingPlatforms;
+    const gyros = this.gyroscopes;
+
+    let raw = [];
+    if (levelId === 1) {
+      raw = [
+        { label: 'Gimbal Lock', done: Boolean(plats[0]?.isSafeToCross) },
+        { label: 'Bridge', done: Boolean(plats[0]?.crossed || p.x >= 700) },
+        { label: 'Beacon', done: this.mode === GAME_STATES.VICTORY },
+      ];
+    } else if (levelId === 2) {
+      raw = [
+        { label: 'Lane 01', done: Boolean(plats[0]?.crossed || p.x >= 520) },
+        {
+          label: 'Spire',
+          done:
+            Boolean(p.x >= 605 && p.y <= 430) ||
+            Boolean(plats[1]?.crossed) ||
+            p.x >= 755,
+        },
+        { label: 'Lane 02', done: Boolean(plats[1]?.crossed || p.x >= 1055) },
+        { label: 'Exit', done: this.mode === GAME_STATES.VICTORY },
+      ];
+    } else {
+      raw = [
+        { label: 'Ascent', done: p.x >= 560 || Boolean(plats[0]?.crossed) },
+        {
+          label: 'Apex Gimbal',
+          done: Boolean(gyros[0]?.isAligned || plats[0]?.crossed),
+        },
+        { label: 'Beacon', done: this.mode === GAME_STATES.VICTORY },
+      ];
+    }
+
+    let foundActive = false;
+    const items = raw.map((cp) => {
+      if (!cp.done && !foundActive) {
+        foundActive = true;
+        return { ...cp, status: 'active' };
+      }
+      return { ...cp, status: cp.done ? 'done' : 'pending' };
+    });
+
+    const doneCount = items.filter((c) => c.status === 'done').length;
+    const completionStatus =
+      this.mode === GAME_STATES.VICTORY
+        ? 'CLEARED'
+        : this.mode === GAME_STATES.FAILURE
+          ? 'FAILED'
+          : doneCount === items.length - 1
+            ? 'BEACON READY'
+            : `${doneCount}/${items.length} DONE`;
+
+    return { items, doneCount, total: items.length, completionStatus };
+  }
+
   completeCurrentLevel() {
     const levelNum = this.level.id;
     const alignedCount = this.gyroscopes.filter((g) => g.isAligned).length;
