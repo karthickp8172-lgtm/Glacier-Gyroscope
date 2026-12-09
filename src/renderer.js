@@ -1256,19 +1256,23 @@ export class Renderer {
     const cx = p.x + p.width / 2;
     const bottomY = p.y + p.height;
     const dir = p.facingBlend ?? p.facing ?? 1;
+    const facingSign = dir >= 0 ? 1 : -1;
     const windSigned = state.environment ? state.environment.wind.signedVelocity : 0;
+    const reducedMotion =
+      typeof state.isReducedMotion === 'function' && state.isReducedMotion();
+    const isRecovery = Boolean(state.recoveryTransition?.active);
 
-    // Ground contact shadow & landing frost ring
+    // Ground contact shadow & landing shock ring
     if (p.onGround) {
       ctx.save();
-      ctx.fillStyle = 'rgba(2, 10, 20, 0.45)';
+      ctx.fillStyle = 'rgba(2, 6, 12, 0.56)';
       ctx.beginPath();
-      ctx.ellipse(cx, bottomY + 1, p.width * 0.46 * (p.squashX || 1), 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, bottomY + 1, p.width * 0.52 * (p.squashX || 1), 4.2, 0, 0, Math.PI * 2);
       ctx.fill();
 
       if (p.landPulse > 0.02) {
-        const ringR = 14 + (1 - p.landPulse) * 22;
-        ctx.strokeStyle = `rgba(182, 245, 255, ${(p.landPulse * 0.65).toFixed(3)})`;
+        const ringR = 14 + (1 - p.landPulse) * 24;
+        ctx.strokeStyle = `rgba(250, 204, 21, ${(p.landPulse * 0.45).toFixed(3)})`;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.ellipse(cx, bottomY, ringR, 4, 0, 0, Math.PI * 2);
@@ -1282,46 +1286,107 @@ export class Renderer {
     ctx.scale(p.squashX || 1, p.squashY || 1);
     ctx.rotate(p.leanAngle || 0);
 
+    // Subtle restrained golden rim halo so the dark silhouette stays readable in blizzards & shadow
+    const haloGrad = ctx.createRadialGradient(0, -28, 4, 0, -28, 34);
+    haloGrad.addColorStop(0, 'rgba(250, 204, 21, 0.14)');
+    haloGrad.addColorStop(0.6, 'rgba(124, 232, 255, 0.06)');
+    haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = haloGrad;
+    ctx.beginPath();
+    ctx.arc(0, -28, 34, 0, Math.PI * 2);
+    ctx.fill();
+
     const idleBob =
-      p.onGround && p.strideBlend < 0.15
-        ? Math.sin((p.idleTime || state.ambientTime) * 2.8) * 1.35
+      p.onGround && p.strideBlend < 0.15 && !reducedMotion
+        ? Math.sin((p.idleTime || state.ambientTime) * 2.6) * 1.15
         : 0;
     const walkBob =
       p.onGround && p.strideBlend > 0.05
-        ? -Math.abs(Math.sin(p.walkCycle)) * 2.4 * p.strideBlend
+        ? -Math.abs(Math.sin(p.walkCycle)) * 2.2 * p.strideBlend
         : 0;
     const bodyOffsetY = idleBob + walkBob;
 
-    // Animated trailing scarf behind neck
-    const scarfDir = -Math.sign(dir || 1);
-    const scarfFlutter = Math.sin(state.ambientTime * 7 + (p.walkCycle || 0)) * 3;
-    const scarfTailX =
-      scarfDir * (12 + Math.min(14, Math.abs(p.vx) * 0.04)) + windSigned * 10;
-    const scarfTailY = -33 + bodyOffsetY + scarfFlutter + Math.min(8, Math.max(-8, -p.vy * 0.015));
-    ctx.strokeStyle = '#7ce8ff';
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
+    // 1. Flowing Scalloped Dark Cape (idle flutter, run trail, jump flare, fall wing-spread, land billow)
+    const speedRatio = Math.min(1, Math.abs(p.vx) / 340);
+    const capeBackDir = -facingSign;
+    const waveFreq = reducedMotion ? 0 : state.ambientTime * 5.2 + (p.walkCycle || 0) * 0.6;
+    const idleWave = reducedMotion ? 0 : Math.sin(state.ambientTime * 3.0) * 2.4;
+    const runBillow = Math.sin(waveFreq) * (2.2 + speedRatio * 3.8);
+    const landFlare = (p.landPulse || 0) * 9;
+    const fallLift = !p.onGround ? Math.max(-9, Math.min(20, p.vy * 0.036)) : 0;
+    const airSpread = !p.onGround ? 10 : isRecovery ? 8 : 0;
+
+    const collarX = capeBackDir * 4;
+    const collarY = -34 + bodyOffsetY;
+    const capeReach =
+      15 + speedRatio * 14 + airSpread + landFlare + Math.abs(windSigned) * 7;
+    const capeTipX = capeBackDir * capeReach + windSigned * 11 - p.vx * 0.025;
+    const capeTipY = -6 + bodyOffsetY - fallLift + runBillow * 0.55 + idleWave * 0.5;
+    const midOuterX =
+      capeBackDir * (capeReach * 0.68) + windSigned * 6 - p.vx * 0.015;
+    const midOuterY = -22 + bodyOffsetY - fallLift * 0.5 + idleWave * 0.4;
+
+    const capeGrad = ctx.createLinearGradient(0, collarY, capeTipX, capeTipY);
+    capeGrad.addColorStop(0, '#070b12');
+    capeGrad.addColorStop(0.65, '#121926');
+    capeGrad.addColorStop(1, '#1d2738');
+
+    const pointA_X = capeTipX;
+    const pointA_Y = capeTipY;
+    const pointB_X = capeTipX * 0.62;
+    const pointB_Y = Math.min(-2, capeTipY + 3.5 + runBillow * 0.3);
+    const pointC_X = capeTipX * 0.25;
+    const pointC_Y = Math.min(-3, -6 + bodyOffsetY - fallLift * 0.35 + idleWave * 0.3);
+
+    ctx.fillStyle = capeGrad;
+    ctx.strokeStyle = '#020408';
+    ctx.lineWidth = 1.3;
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(0, -34 + bodyOffsetY);
-    ctx.quadraticCurveTo(scarfTailX * 0.55, -35 + bodyOffsetY - 2, scarfTailX, scarfTailY);
+    ctx.moveTo(facingSign * 5, collarY);
+    ctx.lineTo(collarX, collarY);
+    ctx.quadraticCurveTo(midOuterX, midOuterY, pointA_X, pointA_Y);
+    ctx.quadraticCurveTo(
+      (pointA_X + pointB_X) * 0.5,
+      Math.min(pointA_Y, pointB_Y) - 4,
+      pointB_X,
+      pointB_Y
+    );
+    ctx.quadraticCurveTo(
+      (pointB_X + pointC_X) * 0.5,
+      Math.min(pointB_Y, pointC_Y) - 3.5,
+      pointC_X,
+      pointC_Y
+    );
+    ctx.lineTo(facingSign * 2, -16 + bodyOffsetY);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
 
-    // Articulated legs (idle, walk blend, slide brace, air tuck, or lost-footing flail)
-    let leftFootX = -5;
-    let rightFootX = 5;
+    // Subtle golden rim accent along cape leading edge for snow/shadow separation
+    ctx.strokeStyle = theme.playerRim;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(collarX, collarY);
+    ctx.quadraticCurveTo(midOuterX, midOuterY, pointA_X, pointA_Y);
+    ctx.stroke();
+
+    // 2. Articulated Armored Legs & Tactical Boots
+    let leftFootX = -4.5;
+    let rightFootX = 4.5;
     let leftFootY = -2;
     let rightFootY = -2;
 
     if (p.losingFooting && !p.onGround) {
-      const flail = Math.sin(state.ambientTime * 22) * 7;
-      leftFootX = -7 + flail;
-      rightFootX = 7 - flail;
-      leftFootY = -4 - Math.abs(flail) * 0.4;
-      rightFootY = -4 - Math.abs(flail) * 0.4;
+      const flail = reducedMotion ? 2 : Math.sin(state.ambientTime * 22) * 6.5;
+      leftFootX = -6.5 + flail;
+      rightFootX = 6.5 - flail;
+      leftFootY = -4 - Math.abs(flail) * 0.35;
+      rightFootY = -4 - Math.abs(flail) * 0.35;
     } else if (!p.onGround) {
       const lift = p.vy < 0 ? -4 : -1;
-      leftFootX = -5 - dir * 2;
-      rightFootX = 5 - dir * 1;
+      leftFootX = -5 - facingSign * 2;
+      rightFootX = 5 - facingSign * 1;
       leftFootY = -4 + lift;
       rightFootY = -2;
     } else if (p.isSliding) {
@@ -1335,9 +1400,10 @@ export class Renderer {
       rightFootY = -2 - Math.max(0, Math.cos(p.walkCycle)) * 3 * (p.strideBlend || 0);
     }
 
-    ctx.strokeStyle = '#0e2c47';
-    ctx.lineWidth = 5.5;
+    // Dark suit legs with charcoal outline
     ctx.lineCap = 'round';
+    ctx.strokeStyle = '#03060c';
+    ctx.lineWidth = 7.4;
     ctx.beginPath();
     ctx.moveTo(-4, -17 + bodyOffsetY);
     ctx.lineTo(leftFootX, leftFootY);
@@ -1345,75 +1411,239 @@ export class Renderer {
     ctx.lineTo(rightFootX, rightFootY);
     ctx.stroke();
 
-    // Expedition boots
-    ctx.fillStyle = '#9eeeff';
+    ctx.strokeStyle = '#18202c';
+    ctx.lineWidth = 5.2;
     ctx.beginPath();
-    ctx.arc(leftFootX, leftFootY, 2.6, 0, Math.PI * 2);
-    ctx.arc(rightFootX, rightFootY, 2.6, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(-4, -17 + bodyOffsetY);
+    ctx.lineTo(leftFootX, leftFootY);
+    ctx.moveTo(4, -17 + bodyOffsetY);
+    ctx.lineTo(rightFootX, rightFootY);
+    ctx.stroke();
 
-    // Back arm swing
+    // Armored combat boots with metallic cuff highlight
+    for (const [fx, fy] of [
+      [leftFootX, leftFootY],
+      [rightFootX, rightFootY],
+    ]) {
+      ctx.fillStyle = '#0a0e16';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.roundRect(fx - 3.6, fy - 2.6, 7.6, 4.4, 1.5);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 3. Back Arm Swing (with scalloped gauntlet fin)
     const armSwing = p.onGround
       ? Math.sin(p.walkCycle) * 6 * (p.strideBlend || 0)
       : p.losingFooting
-        ? -10
+        ? -9
         : -4;
-    ctx.strokeStyle = '#1b557a';
-    ctx.lineWidth = 4.2;
+    const backHandX = -dir * 7 - armSwing;
+    const backHandY = -20 + bodyOffsetY + (p.losingFooting ? -7 : 0);
+
+    ctx.strokeStyle = '#03060c';
+    ctx.lineWidth = 5.8;
     ctx.beginPath();
     ctx.moveTo(-dir * 5, -31 + bodyOffsetY);
-    ctx.lineTo(-dir * 7 - armSwing, -20 + bodyOffsetY + (p.losingFooting ? -8 : 0));
+    ctx.lineTo(backHandX, backHandY);
     ctx.stroke();
 
-    // Insulated expedition parka torso
-    ctx.fillStyle = theme.playerCoat;
+    ctx.strokeStyle = '#141c28';
+    ctx.lineWidth = 3.8;
     ctx.beginPath();
-    ctx.roundRect(-13, -36 + bodyOffsetY, 26, 23, 7);
+    ctx.moveTo(-dir * 5, -31 + bodyOffsetY);
+    ctx.lineTo(backHandX, backHandY);
+    ctx.stroke();
+
+    // 4. Charcoal-Black Armored Torso with Metallic Chest Plating
+    const torsoGrad = ctx.createLinearGradient(-12, -37 + bodyOffsetY, 12, -14 + bodyOffsetY);
+    torsoGrad.addColorStop(0, '#273244');
+    torsoGrad.addColorStop(0.45, '#17202d');
+    torsoGrad.addColorStop(1, '#0c111a');
+
+    ctx.fillStyle = torsoGrad;
+    ctx.strokeStyle = '#020408';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-12.5, -35 + bodyOffsetY);
+    ctx.lineTo(12.5, -35 + bodyOffsetY);
+    ctx.lineTo(10.5, -14 + bodyOffsetY);
+    ctx.lineTo(-10.5, -14 + bodyOffsetY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle metallic shoulder & pectoral armor sheen
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-10.5, -33.5 + bodyOffsetY);
+    ctx.lineTo(10.5, -33.5 + bodyOffsetY);
+    ctx.moveTo(-7, -29 + bodyOffsetY);
+    ctx.lineTo(-1.5, -26.5 + bodyOffsetY);
+    ctx.moveTo(7, -29 + bodyOffsetY);
+    ctx.lineTo(1.5, -26.5 + bodyOffsetY);
+    ctx.stroke();
+
+    // Recognizable Bat-Shaped Chest Emblem (subtle golden oval + crisp black bat crest)
+    const emblemX = dir * 2.2;
+    const emblemY = -26.5 + bodyOffsetY;
+    ctx.fillStyle = '#eab308';
+    ctx.beginPath();
+    ctx.ellipse(emblemX, emblemY, 6.2, 3.6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Expedition pack & pulsing beacon LED
-    const packX = dir >= 0 ? -15 : 7;
-    ctx.fillStyle = '#0d3150';
+    ctx.fillStyle = '#05080f';
     ctx.beginPath();
-    ctx.roundRect(packX, -33 + bodyOffsetY, 8, 17, 3);
+    ctx.moveTo(emblemX, emblemY - 2.4);
+    ctx.lineTo(emblemX + 1.1, emblemY - 1.2);
+    ctx.lineTo(emblemX + 4.8, emblemY - 1.9);
+    ctx.lineTo(emblemX + 3.1, emblemY + 0.4);
+    ctx.lineTo(emblemX + 4.0, emblemY + 1.6);
+    ctx.lineTo(emblemX + 1.5, emblemY + 0.9);
+    ctx.lineTo(emblemX, emblemY + 2.4);
+    ctx.lineTo(emblemX - 1.5, emblemY + 0.9);
+    ctx.lineTo(emblemX - 4.0, emblemY + 1.6);
+    ctx.lineTo(emblemX - 3.1, emblemY + 0.4);
+    ctx.lineTo(emblemX - 4.8, emblemY - 1.9);
+    ctx.lineTo(emblemX - 1.1, emblemY - 1.2);
+    ctx.closePath();
     ctx.fill();
 
-    const ledPulse = 0.5 + 0.5 * Math.sin(state.ambientTime * 4);
-    ctx.fillStyle = p.losingFooting
-      ? '#fb7185'
-      : `rgba(124, 232, 255, ${(0.6 + ledPulse * 0.4).toFixed(3)})`;
+    // 5. Golden-Yellow Utility Belt & Buckle
+    const beltY = -18.5 + bodyOffsetY;
+    ctx.fillStyle = '#eab308';
+    ctx.strokeStyle = '#422006';
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.arc(packX + 4, -29 + bodyOffsetY, 2, 0, Math.PI * 2);
+    ctx.roundRect(-11, beltY, 22, 4.2, 1.4);
     ctx.fill();
+    ctx.stroke();
 
-    // Front arm swing (or raised balance arm when losing footing / sliding)
-    const frontArmY = p.losingFooting
-      ? -38 + bodyOffsetY + Math.sin(state.ambientTime * 20) * 4
+    // Segmented utility pouches & central buckle
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(-8.5, beltY + 0.7, 3.5, 2.8);
+    ctx.fillRect(5, beltY + 0.7, 3.5, 2.8);
+    ctx.fillRect(-2.4 + dir * 0.8, beltY - 0.3, 4.8, 4.8);
+
+    // 6. Front Arm & Scalloped Gauntlet
+    const frontHandX = dir * 8.5 + armSwing;
+    const frontHandY = p.losingFooting
+      ? -38 + bodyOffsetY + (reducedMotion ? 0 : Math.sin(state.ambientTime * 20) * 3.5)
       : p.isSliding
         ? -24 + bodyOffsetY
         : -19 + bodyOffsetY;
-    ctx.strokeStyle = '#6ce5ff';
-    ctx.lineWidth = 4.2;
+
+    ctx.strokeStyle = '#03060c';
+    ctx.lineWidth = 5.8;
     ctx.beginPath();
     ctx.moveTo(dir * 5, -31 + bodyOffsetY);
-    ctx.lineTo(dir * 8 + armSwing, frontArmY);
+    ctx.lineTo(frontHandX, frontHandY);
     ctx.stroke();
 
-    // Helmet & smoothly blended directional visor
-    ctx.fillStyle = theme.playerTrim;
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 3.8;
     ctx.beginPath();
-    ctx.arc(0, -41 + bodyOffsetY, 11, 0, Math.PI * 2);
+    ctx.moveTo(dir * 5, -31 + bodyOffsetY);
+    ctx.lineTo(frontHandX, frontHandY);
+    ctx.stroke();
+
+    // Metallic wrist gauntlet & subtle golden knuckle/edge glint
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(frontHandX, frontHandY, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = theme.playerRim;
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+
+    // 7. Black Bat Cowl, Pointed Ears, Jaw Cutout & Expressive White Eye Slits
+    const headY = -41 + bodyOffsetY;
+    const earSweep = -facingSign * 1.4;
+
+    ctx.fillStyle = '#090d14';
+    ctx.strokeStyle = '#020408';
+    ctx.lineWidth = 1.2;
+
+    // Base rounded cowl cranium
+    ctx.beginPath();
+    ctx.arc(0, headY, 9.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Left & right pointed bat ears seamlessly merged on top of cowl
+    ctx.beginPath();
+    ctx.moveTo(-8.4, headY - 2.5);
+    ctx.lineTo(-8.8 + earSweep, headY - 15.0);
+    ctx.lineTo(-2.0, headY - 7.8);
+    ctx.lineTo(2.0, headY - 7.8);
+    ctx.lineTo(8.8 + earSweep, headY - 15.0);
+    ctx.lineTo(8.4, headY - 2.5);
+    ctx.closePath();
     ctx.fill();
 
-    const visorCenterX = dir * 5;
-    ctx.fillStyle = '#092238';
+    // Crisp outer outline on ear silhouette
     ctx.beginPath();
-    ctx.roundRect(visorCenterX - 4.5, -45 + bodyOffsetY, 9, 6, 3);
+    ctx.moveTo(-8.4, headY - 2.5);
+    ctx.lineTo(-8.8 + earSweep, headY - 15.0);
+    ctx.lineTo(-2.0, headY - 7.8);
+    ctx.moveTo(2.0, headY - 7.8);
+    ctx.lineTo(8.8 + earSweep, headY - 15.0);
+    ctx.lineTo(8.4, headY - 2.5);
+    ctx.stroke();
+
+    // Golden rim light along upper cowl & ear tips for blizzard/snow visibility
+    ctx.strokeStyle = theme.playerRim;
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.moveTo(-8.8 + earSweep, headY - 15.0);
+    ctx.lineTo(-2.0, headY - 7.8);
+    ctx.lineTo(2.0, headY - 7.8);
+    ctx.lineTo(8.8 + earSweep, headY - 15.0);
+    ctx.stroke();
+
+    // Subtle metallic cowl brow plate
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, headY, 7.6, -Math.PI * 0.85, -Math.PI * 0.15);
+    ctx.stroke();
+
+    // Exposed chin / jaw cutout
+    const lookX = dir * 3.8;
+    ctx.fillStyle = '#d6b092';
+    ctx.beginPath();
+    ctx.roundRect(lookX - 3.6, headY + 2.2, 7.2, 5.2, 2.2);
     ctx.fill();
 
-    ctx.fillStyle = p.losingFooting ? '#fbbf24' : theme.playerVisor;
+    // Expressive angled white cowl eye slits
+    const slitColor = p.losingFooting ? '#fde047' : theme.playerVisor;
+    ctx.fillStyle = slitColor;
     ctx.beginPath();
-    ctx.roundRect(visorCenterX - 3, -43.5 + bodyOffsetY, 6, 3, 1.5);
+    if (facingSign >= 0) {
+      // Forward & slightly angled determined white bat-eyes
+      ctx.moveTo(lookX - 2.6, headY - 3.2);
+      ctx.lineTo(lookX + 0.6, headY - 1.8);
+      ctx.lineTo(lookX - 2.2, headY - 1.1);
+      ctx.closePath();
+
+      ctx.moveTo(lookX + 1.8, headY - 1.8);
+      ctx.lineTo(lookX + 5.2, headY - 3.2);
+      ctx.lineTo(lookX + 4.8, headY - 1.1);
+      ctx.closePath();
+    } else {
+      ctx.moveTo(lookX - 5.2, headY - 3.2);
+      ctx.lineTo(lookX - 1.8, headY - 1.8);
+      ctx.lineTo(lookX - 4.8, headY - 1.1);
+      ctx.closePath();
+
+      ctx.moveTo(lookX - 0.6, headY - 1.8);
+      ctx.lineTo(lookX + 2.6, headY - 3.2);
+      ctx.lineTo(lookX + 2.2, headY - 1.1);
+      ctx.closePath();
+    }
     ctx.fill();
 
     ctx.restore();
