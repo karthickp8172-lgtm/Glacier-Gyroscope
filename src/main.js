@@ -196,6 +196,9 @@ function createUiController(els, state) {
       lastLanesKey = 'single';
     }
 
+    const envSummary = currentState.environment
+      ? currentState.environment.getSummary()
+      : null;
     const hasCriticalBridge = currentState.tiltingPlatforms.some(
       (plat) => plat.zone === 'critical'
     );
@@ -207,8 +210,14 @@ function createUiController(els, state) {
     } else if (currentState.joltState.bannerTimer > 0.25) {
       trendLabel = 'JOLT HIT';
       trendClass = 'jolt';
+    } else if (envSummary?.cornicePhase === 'shearing') {
+      trendLabel = 'SHEAR HIT';
+      trendClass = 'jolt';
     } else if (currentState.joltState.warningActive) {
       trendLabel = 'JOLT SOON';
+      trendClass = 'jolt';
+    } else if (envSummary?.cornicePhase === 'warning') {
+      trendLabel = 'SHEAR WARN';
       trendClass = 'jolt';
     } else if (currentState.stabilityTrend > 0) {
       trendLabel = '▲ RISING';

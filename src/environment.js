@@ -13,15 +13,15 @@ function clamp(value, min, max) {
  * directional wind gusts, and future hooks for snowstorms and cornice hazards.
  */
 export class EnvironmentController {
-  constructor(levelOverrides = {}) {
+  constructor(levelOverrides = {}, corniceDefinitions = []) {
     this.config = {
       ...GAME_CONFIG.environment,
       ...levelOverrides,
     };
 
-    // Reserved state hooks for upcoming phases (snowstorms & cornice hazards)
+    this._corniceDefs = corniceDefinitions;
     this.stormIntensity = 0;
-    this.corniceHazards = [];
+    this.cornices = [];
 
     this.reset();
   }
@@ -50,6 +50,27 @@ export class EnvironmentController {
       currentStrength: 0,
       signedVelocity: 0,
     };
+
+    this.cornices = this._corniceDefs.map((def, idx) => ({
+      ...def,
+      direction: def.side === 'left' ? -1 : 1,
+      phase: 'intact',
+      crackProgress: 0,
+      shearProgress: 0,
+      regrowProgress: 1,
+      swayPhase: idx * 1.3 + Math.random() * 1.2,
+    }));
+
+    this.corniceHazard = {
+      phase: 'cooldown',
+      timer: randomRange(cfg.corniceCooldownMin * 0.65, cfg.corniceCooldownMax * 0.9),
+      duration: 1,
+      activeIndex: -1,
+      nextCursor: 0,
+      envelope: 0,
+      warningProgress: 0,
+      justStartedShear: false,
+    };
   }
 
   update(dt, tiltingPlatforms = []) {
@@ -57,6 +78,7 @@ export class EnvironmentController {
 
     this._updateJolts(dt, tiltingPlatforms);
     this._updateWind(dt);
+    this._updateCornices(dt, tiltingPlatforms);
   }
 
   _pickFairJoltDirection(tiltingPlatforms) {
@@ -93,6 +115,11 @@ export class EnvironmentController {
       j.warningProgress = 0;
 
       if (j.timer <= 0) {
+        // Avoid overlapping a major jolt with an active cornice shear
+        if (this.corniceHazard.phase !== 'cooldown') {
+          j.timer = 0.9;
+          return;
+        }
         j.phase = 'warning';
         j.duration = cfg.joltWarningDuration;
         j.timer = cfg.joltWarningDuration;
@@ -173,17 +200,150 @@ export class EnvironmentController {
     }
   }
 
+  _pickFairCorniceIndex(tiltingPlatforms) {
+    if (this.cornices.length === 0) return -1;
+
+    for (let offset = 0; offset < this.cornices.length; offset += 1) {
+      const idx = (this.corniceHazard.nextCursor + offset) % this.cornices.length;
+      const cor = this.cornices[idx];
+      if (cor.phase !== 'intact') continue;
+
+      const plat = tiltingPlatforms.find((p) => p.id === cor.targetBridgeId);
+      if (plat && Math.abs(plat.angle) > plat.criticalTiltLimitRad * 0.7) {
+        continue;
+      }
+
+      this.corniceHazard.nextCursor = (idx + 1) % this.cornices.length;
+      return idx;
+    }
+
+    const fallback = this.corniceHazard.nextCursor % this.cornices.length;
+    this.corniceHazard.nextCursor = (fallback + 1) % this.cornices.length;
+    return this.cornices[fallback].phase === 'intact' ? fallback : -1;
+  }
+
+  _updateCornices(dt, tiltingPlatforms) {
+    const cfg = this.config;
+    const ch = this.corniceHazard;
+    ch.justStartedShear = false;
+
+    // Regrow sheared cornices smoothly
+    for (const cor of this.cornices) {
+      if (cor.phase === 'regrowing') {
+        cor.regrowProgress = Math.min(
+          1,
+          cor.regrowProgress + dt / Math.max(0.5, cfg.corniceRegrowDuration)
+        );
+        if (cor.regrowProgress >= 1) {
+          cor.phase = 'intact';
+          cor.crackProgress = 0;
+          cor.shearProgress = 0;
+        }
+      }
+    }
+
+    if (!cfg.corniceEnabled || this.cornices.length === 0) {
+      ch.phase = 'cooldown';
+      ch.envelope = 0;
+      ch.warningProgress = 0;
+      return;
+    }
+
+    ch.timer -= dt;
+
+    if (ch.phase === 'cooldown') {
+      ch.envelope = 0;
+      ch.warningProgress = 0;
+
+      if (ch.timer <= 0) {
+        if (this.jolt.phase !== 'cooldown') {
+          ch.timer = 0.9;
+          return;
+        }
+        const idx = this._pickFairCorniceIndex(tiltingPlatforms);
+        if (idx < 0) {
+          ch.timer = 1.0;
+          return;
+        }
+
+        ch.activeIndex = idx;
+        ch.phase = 'warning';
+        ch.duration = cfg.corniceWarningDuration;
+        ch.timer = cfg.corniceWarningDuration;
+        this.cornices[idx].phase = 'cracking';
+        this.cornices[idx].crackProgress = 0;
+      }
+      return;
+    }
+
+    const activeCor = this.cornices[ch.activeIndex];
+    if (!activeCor) {
+      ch.phase = 'cooldown';
+      ch.timer = cfg.corniceCooldownMin;
+      return;
+    }
+
+    if (ch.phase === 'warning') {
+      const prog = clamp(1 - ch.timer / Math.max(0.01, ch.duration), 0, 1);
+      ch.warningProgress = prog;
+      activeCor.crackProgress = prog;
+      ch.envelope = 0;
+
+      if (ch.timer <= 0) {
+        ch.phase = 'shearing';
+        ch.duration = cfg.corniceShearDuration;
+        ch.timer = cfg.corniceShearDuration;
+        ch.warningProgress = 1;
+        ch.justStartedShear = true;
+        activeCor.phase = 'shearing';
+        activeCor.shearProgress = 0;
+      }
+      return;
+    }
+
+    if (ch.phase === 'shearing') {
+      const prog = clamp(1 - ch.timer / Math.max(0.01, ch.duration), 0, 1);
+      ch.envelope = Math.sin(prog * Math.PI);
+      ch.warningProgress = 0;
+      activeCor.shearProgress = prog;
+
+      if (ch.timer <= 0) {
+        activeCor.phase = 'regrowing';
+        activeCor.regrowProgress = 0;
+        activeCor.crackProgress = 0;
+        activeCor.shearProgress = 1;
+        ch.phase = 'cooldown';
+        ch.activeIndex = -1;
+        ch.envelope = 0;
+        ch.duration = randomRange(cfg.corniceCooldownMin, cfg.corniceCooldownMax);
+        ch.timer = ch.duration;
+      }
+    }
+  }
+
   /**
-   * Computes bounded external torque (wind + non-overlapping jolt) for a tilting platform.
+   * Computes bounded external torque (wind + jolt + directional cornice shear) for a platform.
    */
-  getExternalTorque() {
+  getExternalTorque(bridgeId = null) {
     const windTorque = this.wind.signedVelocity * this.config.windTorqueGain;
     const joltTorque =
       this.jolt.phase === 'active'
         ? this.jolt.direction * this.jolt.strength * this.jolt.envelope * 2.2
         : 0;
 
-    return windTorque + joltTorque;
+    let corniceTorque = 0;
+    if (this.corniceHazard.phase === 'shearing') {
+      const cor = this.cornices[this.corniceHazard.activeIndex];
+      if (cor && (!bridgeId || cor.targetBridgeId === bridgeId)) {
+        corniceTorque =
+          cor.direction *
+          this.config.corniceTorqueStrength *
+          this.corniceHazard.envelope *
+          1.35;
+      }
+    }
+
+    return windTorque + joltTorque + corniceTorque;
   }
 
   /**
@@ -193,6 +353,11 @@ export class EnvironmentController {
     const windPct = Math.round(this.wind.currentStrength * 100);
     const windArrow = this.wind.direction < 0 ? '◀' : '▶';
     const joltArrow = this.jolt.direction < 0 ? '◀' : '▶';
+    const activeCor =
+      this.corniceHazard.activeIndex >= 0
+        ? this.cornices[this.corniceHazard.activeIndex]
+        : null;
+    const corArrow = activeCor && activeCor.direction < 0 ? '◀' : '▶';
 
     let statusLabel = 'CALM';
     let statusKind = 'calm';
@@ -200,8 +365,14 @@ export class EnvironmentController {
     if (this.jolt.phase === 'active') {
       statusLabel = `JOLT ${joltArrow}`;
       statusKind = 'jolt-active';
+    } else if (this.corniceHazard.phase === 'shearing') {
+      statusLabel = `SHEAR ${corArrow}`;
+      statusKind = 'jolt-active';
     } else if (this.jolt.phase === 'warning') {
       statusLabel = `WARN ${joltArrow}`;
+      statusKind = 'jolt-warning';
+    } else if (this.corniceHazard.phase === 'warning') {
+      statusLabel = `CORNICE ${corArrow}`;
       statusKind = 'jolt-warning';
     } else if (windPct >= 10) {
       statusLabel = `GUST ${windArrow}`;
@@ -213,9 +384,13 @@ export class EnvironmentController {
         ? `Jolt incoming ${joltArrow}`
         : this.jolt.phase === 'active'
           ? `Seismic surge ${joltArrow}`
-          : windPct >= 10
-            ? `Wind ${windPct}% ${windArrow}`
-            : 'Winds nominal';
+          : this.corniceHazard.phase === 'warning'
+            ? `Shear warn · ${activeCor?.laneLabel || 'RIM'}`
+            : this.corniceHazard.phase === 'shearing'
+              ? `Snow shear · ${activeCor?.laneLabel || 'RIM'}`
+              : windPct >= 10
+                ? `Wind ${windPct}% ${windArrow}`
+                : 'Winds nominal';
 
     return {
       joltPhase: this.jolt.phase,
@@ -223,6 +398,11 @@ export class EnvironmentController {
       joltWarningProgress: this.jolt.warningProgress,
       joltEnvelope: this.jolt.envelope,
       joltJustStarted: this.jolt.justStarted,
+      cornicePhase: this.corniceHazard.phase,
+      corniceWarningProgress: this.corniceHazard.warningProgress,
+      corniceEnvelope: this.corniceHazard.envelope,
+      corniceJustStarted: this.corniceHazard.justStartedShear,
+      activeCornice: activeCor,
       windDirection: this.wind.direction,
       windStrength: this.wind.currentStrength,
       windSigned: this.wind.signedVelocity,

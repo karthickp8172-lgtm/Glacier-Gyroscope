@@ -124,6 +124,7 @@ export class GameState {
     this.stars = createStars(GAME_CONFIG.atmosphere.starCount);
     this.snow = createSnowParticles(GAME_CONFIG.atmosphere.snowCount);
     this.frostPuffs = [];
+    this.debrisParticles = [];
 
     this.pointer = {
       x: GAME_CONFIG.canvas.width * 0.5,
@@ -169,6 +170,7 @@ export class GameState {
     this.tremorActive = false;
     this.failureReason = '';
     this.frostPuffs = [];
+    this.debrisParticles = [];
 
     const joltInterval =
       template.platformPhysics?.joltInterval ?? GAME_CONFIG.platformPhysics.joltInterval;
@@ -198,7 +200,10 @@ export class GameState {
     if (this.tiltingPlatforms.length > 0) {
       this.stability = this.tiltingPlatforms[0].stability;
     }
-    this.environment = new EnvironmentController(template.environment || {});
+    this.environment = new EnvironmentController(
+      template.environment || {},
+      template.cornices || []
+    );
     this.lastVictoryScore = 0;
     this.newlyUnlockedLevel = null;
     this.tutorial = {
@@ -391,6 +396,7 @@ export class GameState {
 
   spawnFrostPuff(x, y, count = 6) {
     for (let i = 0; i < count; i += 1) {
+      if (this.frostPuffs.length >= 90) this.frostPuffs.shift();
       this.frostPuffs.push({
         x: x + (Math.random() - 0.5) * 18,
         y: y + (Math.random() - 0.5) * 4,
@@ -399,6 +405,38 @@ export class GameState {
         radius: 2 + Math.random() * 3,
         life: 0.35 + Math.random() * 0.25,
         maxLife: 0.6,
+      });
+    }
+  }
+
+  spawnCorniceDebris(cornice, count = 12, impactY = 540, trickle = false) {
+    const maxCap = GAME_CONFIG.environment.maxDebrisParticles || 130;
+    const lipX =
+      cornice.side === 'left'
+        ? cornice.x + cornice.width * 0.65
+        : cornice.x - cornice.width * 0.65;
+    const inwardDir = cornice.side === 'left' ? 1 : -1;
+
+    for (let i = 0; i < count; i += 1) {
+      if (this.debrisParticles.length >= maxCap) {
+        this.debrisParticles.shift();
+      }
+      const isShard = !trickle && Math.random() < 0.45;
+      this.debrisParticles.push({
+        x: lipX + (Math.random() - 0.5) * 18,
+        y: cornice.y + cornice.height * 0.6 + (Math.random() - 0.5) * 6,
+        vx: trickle
+          ? (Math.random() - 0.5) * 28
+          : inwardDir * (35 + Math.random() * 85),
+        vy: trickle ? 10 + Math.random() * 25 : 25 + Math.random() * 65,
+        size: trickle ? 1.8 + Math.random() * 1.6 : isShard ? 3.5 + Math.random() * 4 : 3 + Math.random() * 3.5,
+        rotation: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 10,
+        kind: isShard ? 'shard' : 'snowball',
+        impactY,
+        bounced: false,
+        life: trickle ? 0.65 + Math.random() * 0.35 : 1.15 + Math.random() * 0.45,
+        maxLife: trickle ? 1.0 : 1.6,
       });
     }
   }

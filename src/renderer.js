@@ -64,6 +64,7 @@ export class Renderer {
     this._drawMountains(ctx);
     this._drawCrevasses(ctx, state);
     this._drawFloors(ctx, state);
+    this._drawCornices(ctx, state);
     this._drawGyroscopes(ctx, state);
     this._drawPlatforms(ctx, state);
     this._drawGoalBeacon(ctx, state);
@@ -1035,6 +1036,142 @@ export class Renderer {
         ctx.fill();
       }
     }
+
+    // Dynamic cornice icy shards & snow chunks
+    for (const d of state.debrisParticles) {
+      const alpha = Math.max(0, Math.min(1, (d.life / d.maxLife) * 1.3));
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.rotation);
+
+      if (d.kind === 'shard') {
+        ctx.fillStyle = `rgba(168, 244, 255, ${alpha.toFixed(3)})`;
+        ctx.strokeStyle = `rgba(232, 251, 255, ${(alpha * 0.8).toFixed(3)})`;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -d.size);
+        ctx.lineTo(d.size * 0.7, d.size * 0.35);
+        ctx.lineTo(-d.size * 0.55, d.size * 0.65);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = `rgba(230, 248, 255, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, d.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  _drawCornices(ctx, state) {
+    const cornices = state.environment?.cornices;
+    if (!cornices || cornices.length === 0) return;
+
+    for (const cor of cornices) {
+      const dir = cor.side === 'left' ? 1 : -1;
+      const baseFloorY = cor.anchorFloorY ?? cor.y + 50;
+      const spurW = 20;
+
+      ctx.save();
+
+      // Glacial ice spur anchoring the cornice rim to the shelf below
+      const spurX = cor.side === 'left' ? cor.x - spurW : cor.x;
+      const spurGrad = ctx.createLinearGradient(0, cor.y, 0, baseFloorY);
+      spurGrad.addColorStop(0, '#2a628d');
+      spurGrad.addColorStop(1, '#0d2640');
+      ctx.fillStyle = spurGrad;
+      ctx.beginPath();
+      ctx.moveTo(spurX, baseFloorY);
+      ctx.lineTo(spurX, cor.y + 4);
+      ctx.lineTo(cor.x, cor.y);
+      ctx.lineTo(cor.x, baseFloorY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(168, 240, 255, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Compute cornice overhang scale & animation offsets
+      let scale = 1;
+      let offsetX = 0;
+      let offsetY = 0;
+      let alpha = 1;
+
+      const flutter = Math.sin(state.ambientTime * 2.3 + cor.swayPhase) * 1.1;
+
+      if (cor.phase === 'cracking') {
+        const vib = (0.8 + cor.crackProgress * 2.2);
+        offsetX = (Math.random() - 0.5) * vib;
+        offsetY = cor.crackProgress * 3 + (Math.random() - 0.5) * vib;
+      } else if (cor.phase === 'shearing') {
+        offsetX = dir * cor.shearProgress * 18;
+        offsetY = cor.shearProgress * 24;
+        scale = Math.max(0.2, 1 - cor.shearProgress * 0.75);
+        alpha = Math.max(0, 1 - cor.shearProgress);
+      } else if (cor.phase === 'regrowing') {
+        scale = 0.22 + cor.regrowProgress * 0.78;
+        alpha = 0.35 + cor.regrowProgress * 0.65;
+      }
+
+      ctx.translate(cor.x + offsetX, cor.y + offsetY + flutter * 0.4);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+
+      // Sculpted overhanging snow cornice curve
+      const tipX = dir * cor.width;
+      const h = cor.height;
+      const snowGrad = ctx.createLinearGradient(0, -4, tipX, h);
+      snowGrad.addColorStop(0, '#eefaff');
+      snowGrad.addColorStop(0.65, '#bfefff');
+      snowGrad.addColorStop(1, '#6cc7e8');
+
+      ctx.fillStyle =
+        cor.phase === 'cracking'
+          ? 'rgba(254, 240, 199, 0.96)'
+          : snowGrad;
+
+      ctx.beginPath();
+      ctx.moveTo(-dir * 16, 0);
+      ctx.quadraticCurveTo(dir * (cor.width * 0.55), -6, tipX, h * 0.35);
+      ctx.quadraticCurveTo(dir * (cor.width * 0.55), h * 0.95, 0, h * 0.72);
+      ctx.lineTo(-dir * 16, h * 0.45);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle =
+        cor.phase === 'cracking'
+          ? 'rgba(251, 191, 36, 0.9)'
+          : 'rgba(218, 248, 255, 0.75)';
+      ctx.lineWidth = cor.phase === 'cracking' ? 1.8 : 1.2;
+      ctx.stroke();
+
+      // Fracture lines during warning phase
+      if (cor.phase === 'cracking') {
+        ctx.strokeStyle = '#e11d48';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(dir * 3, 1);
+        ctx.lineTo(dir * 9, h * 0.36);
+        ctx.lineTo(dir * 5, h * 0.64);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+
+      // Warning badge above cracking cornice
+      if (cor.phase === 'cracking') {
+        ctx.save();
+        const blink = 0.6 + 0.4 * Math.sin(state.ambientTime * 15);
+        ctx.font = '700 9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = `rgba(253, 230, 138, ${blink.toFixed(3)})`;
+        ctx.fillText('⚠ SHEAR', cor.x + dir * 12, cor.y - 12);
+        ctx.restore();
+      }
+    }
   }
 
   _drawSpotlight(ctx, state) {
@@ -1267,6 +1404,24 @@ export class Renderer {
       );
       ctx.restore();
     }
+
+    // Off-cone warning ping on cracking/shearing snow cornices
+    const activeCor = state.environment?.getSummary().activeCornice;
+    if (activeCor && !spotlight.isPointIlluminated(activeCor.x, activeCor.y, 0.22)) {
+      ctx.save();
+      const isShear = activeCor.phase === 'shearing';
+      const corColor = isShear ? '#fb7185' : '#fbbf24';
+      ctx.strokeStyle = corColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(activeCor.x, activeCor.y, 16 + pulse * 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = corColor;
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(isShear ? '❄ SHEAR' : '⚠ CORNICE', activeCor.x, activeCor.y - 20);
+      ctx.restore();
+    }
   }
 
   _drawEnvironmentalFeedback(ctx, state) {
@@ -1297,15 +1452,25 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Telegraph banner before and during a major seismic jolt
-    if (env.joltPhase === 'warning' || env.joltPhase === 'active') {
+    // Telegraph banner before and during a major seismic jolt or cornice shear
+    const showJolt = env.joltPhase === 'warning' || env.joltPhase === 'active';
+    const showCornice =
+      env.cornicePhase === 'warning' || env.cornicePhase === 'shearing';
+
+    if (showJolt || showCornice) {
       ctx.save();
-      const isWarning = env.joltPhase === 'warning';
-      const arrow = env.joltDirection < 0 ? '◀' : '▶';
+      const isCornice = !showJolt && showCornice;
+      const isWarning = isCornice
+        ? env.cornicePhase === 'warning'
+        : env.joltPhase === 'warning';
+      const dir = isCornice
+        ? (env.activeCornice?.direction ?? 1)
+        : env.joltDirection;
+      const arrow = dir < 0 ? '◀' : '▶';
       const pulse = isWarning
         ? 0.65 + 0.35 * Math.sin(state.ambientTime * 16)
         : 0.9;
-      const boxW = 248;
+      const boxW = 268;
       const boxH = 34;
       const bx = width * 0.5 - boxW * 0.5;
       const by = 84;
@@ -1323,16 +1488,23 @@ export class Renderer {
       ctx.font = '700 11px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = isWarning ? '#fde68a' : '#fecdd3';
-      ctx.fillText(
-        isWarning
+      const labelText = isCornice
+        ? isWarning
+          ? `⚠ CORNICE SHEAR · ${env.activeCornice?.laneLabel || 'RIM'} ${arrow}`
+          : `❄ SNOW SHEAR IMPACT · ${env.activeCornice?.laneLabel || 'RIM'} ${arrow}`
+        : isWarning
           ? `⚠ SEISMIC JOLT INCOMING ${arrow}`
-          : `⚡ EXTERNAL JOLT SURGE ${arrow}`,
-        width * 0.5,
-        by + 16
-      );
+          : `⚡ EXTERNAL JOLT SURGE ${arrow}`;
+      ctx.fillText(labelText, width * 0.5, by + 16);
 
       // Progress bar showing imminent impact or active surge decay
-      const fillRatio = isWarning ? env.joltWarningProgress : env.joltEnvelope;
+      const fillRatio = isCornice
+        ? isWarning
+          ? env.corniceWarningProgress
+          : env.corniceEnvelope
+        : isWarning
+          ? env.joltWarningProgress
+          : env.joltEnvelope;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
       ctx.fillRect(bx + 14, by + 23, boxW - 28, 4);
       ctx.fillStyle = isWarning ? '#fbbf24' : '#fb7185';

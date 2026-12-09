@@ -103,6 +103,7 @@ export class GameEngine {
       state.ambientTime += dt;
       this._updateSnow(dt);
       this._updateFrostPuffs(dt);
+      this._updateDebris(dt);
       if (state.mode === GAME_STATES.MENU) {
         for (const gyro of state.gyroscopes) {
           gyro.update(dt, {});
@@ -162,6 +163,38 @@ export class GameEngine {
       puff.x += puff.vx * dt;
       puff.y += puff.vy * dt;
       puff.vy += 90 * dt;
+    }
+  }
+
+  _updateDebris(dt) {
+    const debris = this.state.debrisParticles;
+    const windPush =
+      this.state.mode === GAME_STATES.PLAYING && this.state.environment
+        ? this.state.environment.wind.signedVelocity * 45
+        : 0;
+
+    for (let i = debris.length - 1; i >= 0; i -= 1) {
+      const d = debris[i];
+      d.life -= dt;
+      if (d.life <= 0 || d.y > GAME_CONFIG.canvas.height + 24) {
+        debris.splice(i, 1);
+        continue;
+      }
+
+      d.vy += 520 * dt;
+      d.vx += windPush * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.rotation += d.rotSpeed * dt;
+
+      if (!d.bounced && d.y >= d.impactY) {
+        d.bounced = true;
+        d.vy = -(75 + Math.random() * 90);
+        d.vx = d.vx * 0.6 + (Math.random() - 0.5) * 90;
+        if (Math.random() < 0.45) {
+          this.state.spawnFrostPuff(d.x, d.impactY, 2);
+        }
+      }
     }
   }
 
@@ -282,7 +315,7 @@ export class GameEngine {
     env.update(dt, state.tiltingPlatforms);
     const summary = env.getSummary();
 
-    // Sync lightweight jolt banner/tremor state
+    // Sync lightweight jolt/shear banner & tremor state
     if (summary.joltJustStarted) {
       state.joltState.bannerTimer = 1.35;
     } else if (state.joltState.bannerTimer > 0) {
@@ -290,9 +323,36 @@ export class GameEngine {
     }
     state.joltState.warningActive = summary.joltPhase === 'warning';
     state.tremorActive =
-      summary.joltPhase === 'active' || summary.joltPhase === 'warning';
+      summary.joltPhase === 'active' ||
+      summary.joltPhase === 'warning' ||
+      summary.cornicePhase === 'shearing';
 
-    const externalTorque = env.getExternalTorque();
+    if (summary.activeCornice) {
+      const cor = summary.activeCornice;
+      const targetPlat = state.tiltingPlatforms.find(
+        (pl) => pl.id === cor.targetBridgeId
+      );
+      const impactY = targetPlat ? targetPlat.y : cor.y + 85;
+
+      if (summary.cornicePhase === 'warning' && Math.random() < dt * 11) {
+        state.spawnCorniceDebris(cor, 1, impactY, true);
+      } else if (summary.corniceJustStarted) {
+        state.spawnCorniceDebris(cor, 18, impactY, false);
+        if (targetPlat) {
+          targetPlat.joltPulse = 1;
+          state.spawnFrostPuff(
+            cor.side === 'left'
+              ? targetPlat.x + 28
+              : targetPlat.x + targetPlat.width - 28,
+            targetPlat.y,
+            8
+          );
+        }
+      } else if (summary.cornicePhase === 'shearing' && Math.random() < dt * 18) {
+        state.spawnCorniceDebris(cor, 1, impactY, false);
+      }
+    }
+
     const p = state.player;
     const playerCenterX = p.x + p.width * 0.5;
 
@@ -316,11 +376,15 @@ export class GameEngine {
         ? (playerCenterX - plat.getCenterX()) / (plat.width * 0.5)
         : 0;
 
+      const externalTorque = env.getExternalTorque(plat.id);
       plat.update(dt, {
         playerOnPlatform,
         playerOffsetNorm,
         linkedGyro,
-        warningActive: summary.joltPhase === 'warning',
+        warningActive:
+          summary.joltPhase === 'warning' ||
+          (summary.cornicePhase === 'warning' &&
+            summary.activeCornice?.targetBridgeId === plat.id),
         externalTorque,
         joltDirection: summary.joltDirection,
       });
