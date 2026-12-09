@@ -643,7 +643,65 @@ export class Renderer {
       }
 
       ctx.restore();
+
+      // Safe-crossing gate & visual lock feedback for stabilized-crossing bridges
+      if (isBridge && plat.requireStabilizedToCross) {
+        this._drawBridgeCrossingStatus(ctx, state, plat, cx, cy);
+      }
     }
+  }
+
+  _drawBridgeCrossingStatus(ctx, state, plat, cx, cy) {
+    ctx.save();
+
+    if (!plat.isSafeToCross) {
+      const gateX = plat.x - 14;
+      const gateTop = plat.y - 68;
+      const gateBottom = plat.y + 18;
+      const pulse =
+        plat.blockedWarningTimer > 0
+          ? 0.75 + 0.25 * Math.sin(state.ambientTime * 18)
+          : 0.45 + 0.2 * Math.sin(state.ambientTime * 4);
+
+      ctx.strokeStyle = `rgba(251, 191, 36, ${pulse.toFixed(3)})`;
+      ctx.lineWidth = plat.blockedWarningTimer > 0 ? 3 : 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(gateX, gateTop);
+      ctx.lineTo(gateX, gateBottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(gateX, gateBottom, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = plat.blockedWarningTimer > 0 ? '#fde68a' : 'rgba(253, 230, 138, 0.85)';
+      ctx.fillText(
+        plat.blockedWarningTimer > 0 ? 'ALIGN GIMBAL TO CROSS' : 'UNSTABILIZED',
+        cx,
+        plat.y - 24
+      );
+    } else {
+      if (plat.safeUnlockPulse > 0) {
+        const ringR = 26 + (1 - plat.safeUnlockPulse) * 90;
+        ctx.strokeStyle = `rgba(94, 252, 232, ${(plat.safeUnlockPulse * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(94, 252, 232, 0.92)';
+      ctx.fillText('SAFE TO CROSS', cx, plat.y - 20);
+    }
+
+    ctx.restore();
   }
 
   _drawBridgeGauge(ctx, state, plat, cx, cy) {

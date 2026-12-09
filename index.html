@@ -77,6 +77,19 @@
         </div>
       </header>
 
+      <!-- Step-by-Step Level 1 Tutorial Panel -->
+      <aside id="tutorial-panel" class="tutorial-panel hidden" aria-label="Level 1 Tutorial">
+        <div class="tutorial-header">
+          <span id="tutorial-badge" class="tutorial-badge">Step 1 of 5</span>
+          <div class="tutorial-controls">
+            <button id="btn-tutorial-next" class="tutorial-btn" type="button">Next</button>
+            <button id="btn-tutorial-skip" class="tutorial-btn ghost" type="button">Skip</button>
+          </div>
+        </div>
+        <h3 id="tutorial-title" class="tutorial-title">Rotate the Gimbal Rings</h3>
+        <p id="tutorial-body" class="tutorial-body"></p>
+      </aside>
+
       <!-- Title / Main Menu Overlay -->
       <section id="menu-overlay" class="overlay" aria-label="Title Screen">
         <div class="overlay-card menu-card">
@@ -87,21 +100,39 @@
               <ellipse cx="32" cy="32" rx="22" ry="10" transform="rotate(24 32 32)" stroke="#b8f4ff" stroke-width="1.8" />
               <circle cx="32" cy="32" r="5" fill="#7ce8ff" />
             </svg>
-            <span class="eyebrow">Phase 05 · Spotlight Visibility &amp; Rotating Cone</span>
+            <span class="eyebrow">Phase 06 · Level 1 — Gyroscope Fundamentals</span>
           </div>
 
           <h1 class="game-title">Glacier Gyroscope</h1>
           <p class="game-subtitle">
-            Navigate the darkened alpine night beneath a rotating blue-white spotlight cone,
-            stabilize tilting bridges against wind and jolts, and follow off-cone indicators to the Extraction Beacon.
+            Master dual-gimbal precession in the Level 1 tutorial chamber, stabilize tilting
+            ice bridges against external jolts, and unlock deeper alpine sectors.
           </p>
 
           <div class="menu-actions">
             <button id="btn-start" class="btn btn-primary" type="button">
               Start Game
             </button>
-            <button id="btn-controls-toggle" class="btn btn-secondary" type="button" aria-expanded="true">
+            <button id="btn-replay-tutorial" class="btn btn-secondary" type="button">
+              Replay Tutorial
+            </button>
+            <button id="btn-controls-toggle" class="btn btn-ghost" type="button" aria-expanded="true">
               Controls &amp; Instructions
+            </button>
+          </div>
+
+          <div id="level-select-row" class="level-select-row" aria-label="Sector Selection">
+            <button id="btn-level-0" class="level-pill unlocked" type="button">
+              <span class="level-pill-code">LEVEL 01</span>
+              <span class="level-pill-name">Gyroscope Fundamentals</span>
+            </button>
+            <button id="btn-level-1" class="level-pill locked" type="button" disabled>
+              <span class="level-pill-code">LEVEL 02 · LOCKED</span>
+              <span class="level-pill-name">Twin Crevasse Span</span>
+            </button>
+            <button id="btn-level-2" class="level-pill locked" type="button" disabled>
+              <span class="level-pill-code">LEVEL 03 · LOCKED</span>
+              <span class="level-pill-name">Glacial Spire Crossing</span>
             </button>
           </div>
 
@@ -137,12 +168,12 @@
                 <h2>Mission Brief</h2>
                 <p class="brief-copy">
                   Guide the alpine explorer to the glowing <strong>Extraction Beacon</strong>.
-                  The rotating spotlight illuminates distant ledges and gimbals, while off-cone
-                  telemetry pings and a compass chevron mark darkened objectives.
+                  In Level 1, align the gyroscope rings to unlock the bridge <strong>SAFE TO CROSS</strong>,
+                  watch stability against gentle jolts, and unlock Level 2 upon completion.
                 </p>
                 <p class="brief-note">
-                  Phase 05 active: Offscreen volumetric cone masking, player headlamp aura,
-                  illuminated ice motes, off-cone visibility indicators, and per-level lighting.
+                  Phase 06 active: Guided Level 1 tutorial chamber, bridge safety lock feedback,
+                  score calculation, level progression unlocks, and tutorial replay.
                 </p>
               </div>
             </div>
@@ -159,6 +190,7 @@
           <div class="overlay-actions">
             <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
             <button id="btn-pause-restart" class="btn btn-secondary" type="button">Restart Sector</button>
+            <button id="btn-pause-tutorial" class="btn btn-ghost" type="button">Replay Tutorial</button>
             <button id="btn-pause-controls" class="btn btn-ghost" type="button">Controls &amp; Instructions</button>
             <button id="btn-pause-menu" class="btn btn-ghost" type="button">Return to Menu</button>
           </div>
@@ -166,26 +198,33 @@
       </section>
 
       <!-- Victory Overlay -->
-      <section id="victory-overlay" class="overlay hidden" aria-label="Sector Complete">
+      <section id="victory-overlay" class="overlay hidden" aria-label="Level Complete">
         <div class="overlay-card compact-card victory-card">
           <span class="eyebrow accent-cyan">Extraction Beacon Reached</span>
-          <h2 class="overlay-title">Sector Stabilized</h2>
+          <h2 class="overlay-title">Level Complete</h2>
           <p id="victory-summary" class="overlay-desc">
             You crossed the glacier shelf safely.
           </p>
-          <div class="stats-row">
+          <div id="victory-unlock-banner" class="unlock-banner hidden">
+            Level 2 Unlocked: Twin Crevasse Span
+          </div>
+          <div class="stats-row stats-row-3">
             <div class="stat-box">
-              <span class="stat-label">Stability</span>
-              <span id="victory-stability" class="stat-value mono">100%</span>
+              <span class="stat-label">Score</span>
+              <span id="victory-score" class="stat-value mono">0</span>
             </div>
             <div class="stat-box">
               <span class="stat-label">Time</span>
               <span id="victory-time" class="stat-value mono">0.0s</span>
             </div>
+            <div class="stat-box">
+              <span class="stat-label">Stability</span>
+              <span id="victory-stability" class="stat-value mono">100%</span>
+            </div>
           </div>
           <div class="overlay-actions">
-            <button id="btn-next-level" class="btn btn-primary" type="button">Next Sector</button>
-            <button id="btn-victory-restart" class="btn btn-secondary" type="button">Replay Sector</button>
+            <button id="btn-next-level" class="btn btn-primary" type="button">Next Level</button>
+            <button id="btn-victory-restart" class="btn btn-secondary" type="button">Replay Level</button>
             <button id="btn-victory-menu" class="btn btn-ghost" type="button">Return to Menu</button>
           </div>
         </div>

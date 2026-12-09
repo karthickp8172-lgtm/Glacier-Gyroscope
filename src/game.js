@@ -118,6 +118,7 @@ export class GameEngine {
       this._updatePlayer(dt);
       this._updateSpotlight(dt);
       this._updateStability(dt);
+      this._updateTutorial(dt);
       this._checkWinLoseConditions();
     } else if (state.mode === GAME_STATES.VICTORY || state.mode === GAME_STATES.FAILURE) {
       this._updateSpotlight(dt);
@@ -388,6 +389,18 @@ export class GameEngine {
       }
     }
 
+    // Safety barrier before an unstabilized tutorial bridge
+    for (const bridge of state.tiltingPlatforms) {
+      if (bridge.requireStabilizedToCross && !bridge.isSafeToCross) {
+        const barrierX = bridge.x - 14;
+        if (p.x + p.width > barrierX && p.x < bridge.x + bridge.width) {
+          p.x = barrierX - p.width;
+          if (p.vx > 0) p.vx = 0;
+          bridge.blockedWarningTimer = 1.4;
+        }
+      }
+    }
+
     // Move & resolve Y collisions (static solids + sloped tilting bridges)
     const prevBottom = p.y + p.height;
     p.y += p.vy * dt;
@@ -460,12 +473,55 @@ export class GameEngine {
     state.stabilityTrend = worstPlat.stabilityTrend;
   }
 
+  _updateTutorial(dt) {
+    const { state } = this;
+    const step = state.getCurrentTutorialStep();
+    if (!step) return;
+
+    const tut = state.tutorial;
+    tut.stepElapsed += dt;
+
+    const activeGyro = state.getActiveGyroscope();
+    if (activeGyro) {
+      tut.ringRotationAccum +=
+        (Math.abs(activeGyro.outer.angularVelocity) +
+          Math.abs(activeGyro.inner.angularVelocity)) *
+        dt;
+    }
+
+    const bridge = state.tiltingPlatforms[0] || null;
+    if (bridge?.isSafeToCross) {
+      tut.stabilizedOnce = true;
+    }
+    if (state.player.onBridge) {
+      tut.crossedBridge = true;
+    }
+
+    if (step.id === 'rotate-rings') {
+      if (tut.ringRotationAccum >= 0.5 || activeGyro?.isAligned) {
+        state.advanceTutorialStep();
+      }
+    } else if (step.id === 'stabilize-bridge') {
+      if (bridge?.isSafeToCross) {
+        state.advanceTutorialStep();
+      }
+    } else if (step.id === 'stability-limits') {
+      if (tut.crossedBridge || tut.stepElapsed >= 4.8) {
+        state.advanceTutorialStep();
+      }
+    } else if (step.id === 'spotlight-intro') {
+      if (state.player.x >= 700 || tut.stepElapsed >= 4.8) {
+        state.advanceTutorialStep();
+      }
+    }
+  }
+
   _checkWinLoseConditions() {
     const { state } = this;
     const p = state.player;
 
     if (rectsOverlap(p, state.level.goal)) {
-      state.setMode(GAME_STATES.VICTORY);
+      state.completeCurrentLevel();
       return;
     }
 

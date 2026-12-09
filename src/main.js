@@ -1,4 +1,4 @@
-import { GAME_STATES } from './config.js';
+import { GAME_STATES, LEVELS } from './config.js';
 import { GameEngine } from './game.js';
 import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
@@ -25,17 +25,33 @@ function getElements() {
     menuOverlay: document.getElementById('menu-overlay'),
     controlsPanel: document.getElementById('controls-panel'),
     btnStart: document.getElementById('btn-start'),
+    btnReplayTutorial: document.getElementById('btn-replay-tutorial'),
     btnControlsToggle: document.getElementById('btn-controls-toggle'),
+    levelButtons: [
+      document.getElementById('btn-level-0'),
+      document.getElementById('btn-level-1'),
+      document.getElementById('btn-level-2'),
+    ],
+
+    tutorialPanel: document.getElementById('tutorial-panel'),
+    tutorialBadge: document.getElementById('tutorial-badge'),
+    tutorialTitle: document.getElementById('tutorial-title'),
+    tutorialBody: document.getElementById('tutorial-body'),
+    btnTutorialNext: document.getElementById('btn-tutorial-next'),
+    btnTutorialSkip: document.getElementById('btn-tutorial-skip'),
 
     pauseOverlay: document.getElementById('pause-overlay'),
     pauseSectorLabel: document.getElementById('pause-sector-label'),
     btnResume: document.getElementById('btn-resume'),
     btnPauseRestart: document.getElementById('btn-pause-restart'),
+    btnPauseTutorial: document.getElementById('btn-pause-tutorial'),
     btnPauseControls: document.getElementById('btn-pause-controls'),
     btnPauseMenu: document.getElementById('btn-pause-menu'),
 
     victoryOverlay: document.getElementById('victory-overlay'),
     victorySummary: document.getElementById('victory-summary'),
+    victoryUnlockBanner: document.getElementById('victory-unlock-banner'),
+    victoryScore: document.getElementById('victory-score'),
     victoryStability: document.getElementById('victory-stability'),
     victoryTime: document.getElementById('victory-time'),
     btnNextLevel: document.getElementById('btn-next-level'),
@@ -64,6 +80,8 @@ function createUiController(els, state) {
   let lastEnvSummaryKey = null;
   let lastVisibilityKey = null;
   let lastGyroSummary = null;
+  let lastTutorialKey = null;
+  let lastUnlockedLevel = null;
   let lastControlsModal = null;
   let lastMenuControlsExpanded = null;
 
@@ -90,12 +108,23 @@ function createUiController(els, state) {
 
       if (mode === GAME_STATES.VICTORY) {
         const hasNext = currentState.hasNextLevel();
-        els.btnNextLevel.textContent = hasNext ? 'Next Sector' : 'Play From Sector 01';
+        els.btnNextLevel.textContent = hasNext
+          ? `Next: Level ${LEVELS[currentState.levelIndex + 1].code}`
+          : 'Replay From Level 01';
         els.victorySummary.textContent = hasNext
-          ? `Sector ${level.code} (${level.name}) stabilized. Ready for next ridge.`
+          ? `Level ${level.code} (${level.name}) complete.`
           : 'All sectors cleared with dual-gimbal stabilization active.';
+        els.victoryScore.textContent = String(currentState.lastVictoryScore);
         els.victoryStability.textContent = `${stabilityPct}%`;
         els.victoryTime.textContent = `${currentState.elapsedTime.toFixed(1)}s`;
+
+        if (currentState.newlyUnlockedLevel) {
+          const nextLvl = LEVELS[currentState.newlyUnlockedLevel - 1];
+          els.victoryUnlockBanner.textContent = `Level ${nextLvl.code} Unlocked: ${nextLvl.name}`;
+          els.victoryUnlockBanner.classList.remove('hidden');
+        } else {
+          els.victoryUnlockBanner.classList.add('hidden');
+        }
       }
 
       if (mode === GAME_STATES.FAILURE) {
@@ -204,12 +233,78 @@ function createUiController(els, state) {
         lastVisibilityKey = visKey;
       }
     }
+
+    const tutStep =
+      mode === GAME_STATES.PLAYING && !controlsModalOpen
+        ? currentState.getCurrentTutorialStep()
+        : null;
+    const tutKey = tutStep ? `${tutStep.id}|${tutStep.badge}` : 'hidden';
+    if (tutKey !== lastTutorialKey) {
+      els.tutorialPanel.classList.toggle('hidden', !tutStep);
+      if (tutStep) {
+        els.tutorialBadge.textContent = tutStep.badge;
+        els.tutorialTitle.textContent = tutStep.title;
+        els.tutorialBody.textContent = tutStep.body;
+        els.btnTutorialNext.textContent =
+          currentState.tutorial.stepIndex >=
+          (currentState.level.tutorialSteps?.length || 1) - 1
+            ? 'Done'
+            : 'Next';
+      }
+      lastTutorialKey = tutKey;
+    }
+
+    if (currentState.unlockedLevel !== lastUnlockedLevel) {
+      els.levelButtons.forEach((btn, idx) => {
+        if (!btn) return;
+        const lvl = LEVELS[idx];
+        const unlocked = currentState.isLevelUnlocked(idx);
+        btn.disabled = !unlocked;
+        btn.classList.toggle('unlocked', unlocked);
+        btn.classList.toggle('locked', !unlocked);
+        const codeSpan = btn.querySelector('.level-pill-code');
+        if (codeSpan) {
+          codeSpan.textContent = unlocked
+            ? lvl.isTutorial
+              ? `LEVEL ${lvl.code} · TUTORIAL`
+              : `LEVEL ${lvl.code}`
+            : `LEVEL ${lvl.code} · LOCKED`;
+        }
+      });
+      lastUnlockedLevel = currentState.unlockedLevel;
+    }
   }
 
   // Bind UI button handlers
   els.btnStart.addEventListener('click', () => {
-    state.startGame(0);
+    const startIdx = Math.min(state.unlockedLevel - 1, LEVELS.length - 1);
+    state.startGame(startIdx);
     els.btnStart.blur();
+  });
+
+  els.btnReplayTutorial.addEventListener('click', () => {
+    state.replayTutorial();
+    els.btnReplayTutorial.blur();
+  });
+
+  els.levelButtons.forEach((btn, idx) => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      if (state.isLevelUnlocked(idx)) {
+        state.startGame(idx);
+        btn.blur();
+      }
+    });
+  });
+
+  els.btnTutorialNext.addEventListener('click', () => {
+    state.advanceTutorialStep();
+    els.btnTutorialNext.blur();
+  });
+
+  els.btnTutorialSkip.addEventListener('click', () => {
+    state.dismissTutorial();
+    els.btnTutorialSkip.blur();
   });
 
   els.btnControlsToggle.addEventListener('click', () => {
@@ -241,6 +336,10 @@ function createUiController(els, state) {
 
   els.btnPauseRestart.addEventListener('click', () => {
     state.restartLevel();
+  });
+
+  els.btnPauseTutorial.addEventListener('click', () => {
+    state.replayTutorial();
   });
 
   els.btnPauseControls.addEventListener('click', () => {

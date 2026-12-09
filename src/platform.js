@@ -45,10 +45,27 @@ export class TiltingPlatform {
 
     this.criticalTimer = 0;
     this.criticalRatio = 0;
-    this.zone = 'safe';
-    this.stability = 100;
+
+    const initAbs = Math.abs(this.angle);
+    this.zone =
+      initAbs > this.criticalTiltLimitRad
+        ? 'critical'
+        : initAbs > this.safeTiltLimitRad
+          ? 'warning'
+          : 'safe';
+    const initStability = clamp(
+      100 - clamp(initAbs / this.criticalTiltLimitRad, 0, 1.15) * 62,
+      0,
+      100
+    );
+    this.stability = initStability;
     this.stabilityTrend = 0;
-    this._smoothedStability = 100;
+    this._smoothedStability = initStability;
+
+    this.requireStabilizedToCross = Boolean(definition.requireStabilizedToCross);
+    this.isSafeToCross = !this.requireStabilizedToCross;
+    this.safeUnlockPulse = 0;
+    this.blockedWarningTimer = 0;
 
     this.joltPulse = 0;
     this.joltDirection = 1;
@@ -137,6 +154,12 @@ export class TiltingPlatform {
 
     if (this.joltPulse > 0) {
       this.joltPulse = Math.max(0, this.joltPulse - dt * 1.6);
+    }
+    if (this.safeUnlockPulse > 0) {
+      this.safeUnlockPulse = Math.max(0, this.safeUnlockPulse - dt * 1.1);
+    }
+    if (this.blockedWarningTimer > 0) {
+      this.blockedWarningTimer = Math.max(0, this.blockedWarningTimer - dt);
     }
 
     const { alignmentFactor, momentumFactor, outerVel } = this._getGyroMetrics(linkedGyro);
@@ -233,6 +256,21 @@ export class TiltingPlatform {
       this.stabilityTrend = -1;
     } else {
       this.stabilityTrend = 0;
+    }
+
+    if (this.requireStabilizedToCross) {
+      const prevSafe = this.isSafeToCross;
+      const gyroLocked = Boolean(linkedGyro?.isAligned);
+      if (!prevSafe) {
+        this.isSafeToCross = gyroLocked && absAngle <= this.safeTiltLimitRad * 0.72;
+      } else {
+        this.isSafeToCross =
+          this.zone !== 'critical' && (gyroLocked || absAngle <= this.safeTiltLimitRad);
+      }
+
+      if (!prevSafe && this.isSafeToCross) {
+        this.safeUnlockPulse = 1;
+      }
     }
 
     return {

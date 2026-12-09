@@ -41,6 +41,29 @@ function createStars(count) {
   return stars;
 }
 
+const PROGRESS_STORAGE_KEY = 'glacier_gyroscope_unlocked_level';
+
+function loadUnlockedLevel() {
+  try {
+    const raw = window.localStorage?.getItem(PROGRESS_STORAGE_KEY);
+    const parsed = Number.parseInt(raw || '1', 10);
+    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= LEVELS.length) {
+      return parsed;
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+  return 1;
+}
+
+function saveUnlockedLevel(levelNum) {
+  try {
+    window.localStorage?.setItem(PROGRESS_STORAGE_KEY, String(levelNum));
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
 /**
  * Centralized game state container for Glacier Gyroscope.
  */
@@ -48,6 +71,9 @@ export class GameState {
   constructor() {
     this.mode = GAME_STATES.MENU;
     this.levelIndex = 0;
+    this.unlockedLevel = loadUnlockedLevel();
+    this.lastVictoryScore = 0;
+    this.newlyUnlockedLevel = null;
     this.stability = GAME_CONFIG.stability.max;
     this.stabilityTrend = 0;
     this.elapsedTime = 0;
@@ -57,6 +83,15 @@ export class GameState {
     this.failureReason = '';
     this.controlsModalOpen = false;
     this.menuControlsExpanded = true;
+    this.tutorial = {
+      enabled: false,
+      dismissed: false,
+      stepIndex: 0,
+      stepElapsed: 0,
+      ringRotationAccum: 0,
+      stabilizedOnce: false,
+      crossedBridge: false,
+    };
 
     this.stars = createStars(GAME_CONFIG.atmosphere.starCount);
     this.snow = createSnowParticles(GAME_CONFIG.atmosphere.snowCount);
@@ -132,7 +167,21 @@ export class GameState {
     this.tiltingPlatforms = this.level.platforms.filter(
       (p) => p instanceof TiltingPlatform
     );
+    if (this.tiltingPlatforms.length > 0) {
+      this.stability = this.tiltingPlatforms[0].stability;
+    }
     this.environment = new EnvironmentController(template.environment || {});
+    this.lastVictoryScore = 0;
+    this.newlyUnlockedLevel = null;
+    this.tutorial = {
+      enabled: Boolean(template.tutorialSteps && template.tutorialSteps.length > 0),
+      dismissed: false,
+      stepIndex: 0,
+      stepElapsed: 0,
+      ringRotationAccum: 0,
+      stabilizedOnce: false,
+      crossedBridge: false,
+    };
 
     this.player = {
       x: template.spawn.x,
@@ -218,6 +267,55 @@ export class GameState {
 
   hasNextLevel() {
     return this.levelIndex < LEVELS.length - 1;
+  }
+
+  isLevelUnlocked(levelIndex) {
+    return levelIndex + 1 <= this.unlockedLevel;
+  }
+
+  getCurrentTutorialStep() {
+    if (!this.tutorial.enabled || this.tutorial.dismissed) return null;
+    const steps = this.level?.tutorialSteps || [];
+    if (this.tutorial.stepIndex >= steps.length) return null;
+    return steps[this.tutorial.stepIndex];
+  }
+
+  advanceTutorialStep() {
+    const steps = this.level?.tutorialSteps || [];
+    if (this.tutorial.stepIndex < steps.length - 1) {
+      this.tutorial.stepIndex += 1;
+      this.tutorial.stepElapsed = 0;
+    } else {
+      this.tutorial.dismissed = true;
+    }
+  }
+
+  dismissTutorial() {
+    this.tutorial.dismissed = true;
+  }
+
+  replayTutorial() {
+    this.startGame(0);
+  }
+
+  completeCurrentLevel() {
+    const levelNum = this.level.id;
+    const alignedCount = this.gyroscopes.filter((g) => g.isAligned).length;
+    const baseScore = 1000 * levelNum;
+    const stabilityBonus = Math.round(this.stability * 10);
+    const timeBonus = Math.max(0, Math.round((90 - this.elapsedTime) * 15));
+    const gyroBonus = alignedCount * 250;
+
+    this.lastVictoryScore = baseScore + stabilityBonus + timeBonus + gyroBonus;
+    this.newlyUnlockedLevel = null;
+
+    if (levelNum >= this.unlockedLevel && levelNum < LEVELS.length) {
+      this.unlockedLevel = levelNum + 1;
+      this.newlyUnlockedLevel = this.unlockedLevel;
+      saveUnlockedLevel(this.unlockedLevel);
+    }
+
+    this.setMode(GAME_STATES.VICTORY);
   }
 
   spawnFrostPuff(x, y, count = 6) {
