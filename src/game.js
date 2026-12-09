@@ -105,6 +105,7 @@ export class GameEngine {
       this._updateFrostPuffs(dt);
       this._updateDebris(dt);
       if (state.mode === GAME_STATES.MENU) {
+        state.player.idleTime += dt;
         for (const gyro of state.gyroscopes) {
           gyro.update(dt, {});
         }
@@ -407,14 +408,30 @@ export class GameEngine {
       : null;
     const moveAxis = input.getMoveAxis();
 
-    // Horizontal acceleration & friction
+    // Responsive icy acceleration, snappy directional reversal, and controllable slide friction
+    p.isSliding = false;
     if (moveAxis !== 0) {
+      const reversing = Math.sign(p.vx) === -moveAxis && Math.abs(p.vx) > 65;
       p.facing = moveAxis;
-      const accel = p.onGround ? cfg.moveAccel : cfg.airAccel;
+      const accel = p.onGround
+        ? reversing
+          ? cfg.turnAccel
+          : cfg.moveAccel
+        : cfg.airAccel;
       p.vx = approach(p.vx, moveAxis * cfg.maxSpeed, accel * dt);
+      if (p.onGround && reversing) {
+        p.isSliding = true;
+      }
     } else {
-      const friction = p.onGround ? cfg.groundFriction : cfg.airFriction;
+      const friction = p.onGround
+        ? p.onBridge
+          ? cfg.bridgeFriction
+          : cfg.groundFriction
+        : cfg.airFriction;
       p.vx = approach(p.vx, 0, friction * dt);
+      if (p.onGround && Math.abs(p.vx) > 45) {
+        p.isSliding = true;
+      }
     }
 
     // Slope slide along tilted ice bridge
@@ -443,19 +460,27 @@ export class GameEngine {
       p.bridgeId = null;
       p.coyoteTimer = 0;
       p.jumpBufferTimer = 0;
+      p.squashX = 0.85;
+      p.squashY = 1.18;
       state.spawnFrostPuff(p.x + p.width / 2, p.y + p.height, 7);
     }
 
     // Gravity
     p.vy = Math.min(phys.maxFallSpeed, p.vy + phys.gravity * dt);
+    const preLandVy = p.vy;
 
-    // Move & resolve X collisions against static floors/ledges
+    // Move & resolve X collisions against static floors/ledges with crevasse-rim step-over forgiveness
     p.x += p.vx * dt;
     p.x = Math.max(0, Math.min(GAME_CONFIG.canvas.width - p.width, p.x));
 
     for (const solid of staticSolids) {
       if (rectsOverlap(p, solid)) {
-        if (p.vx > 0) {
+        const lipDepth = p.y + p.height - solid.y;
+        if (lipDepth > 0 && lipDepth <= cfg.stepOverHeight && p.vy >= -60) {
+          p.y = solid.y - p.height;
+          p.vy = 0;
+          p.onGround = true;
+        } else if (p.vx > 0) {
           p.x = solid.x - p.width;
           p.vx = 0;
         } else if (p.vx < 0) {
@@ -524,15 +549,68 @@ export class GameEngine {
       }
     }
 
-    // Landing puff & walk animation
+    // Landing feedback (squash-and-stretch + impact snow burst)
     if (!wasOnGround && p.onGround) {
-      state.spawnFrostPuff(p.x + p.width / 2, p.y + p.height, 5);
+      const impact = Math.max(0.25, Math.min(1, preLandVy / 650));
+      p.squashX = 1 + 0.22 * impact;
+      p.squashY = 1 - 0.18 * impact;
+      p.landPulse = impact;
+      state.spawnFrostPuff(
+        p.x + p.width / 2,
+        p.y + p.height,
+        Math.round(4 + impact * 6)
+      );
     }
 
-    if (p.onGround && Math.abs(p.vx) > 20) {
+    // Spring squash-and-stretch back to neutral
+    const spring = Math.min(1, dt * 13);
+    p.squashX += (1 - p.squashX) * spring;
+    p.squashY += (1 - p.squashY) * spring;
+    if (p.landPulse > 0) {
+      p.landPulse = Math.max(0, p.landPulse - dt * 3.2);
+    }
+
+    // Smooth facing blend, lean, idle breath, walk cycle, and footstep dust
+    p.idleTime += dt;
+    p.facingBlend += (p.facing - p.facingBlend) * Math.min(1, dt * 15);
+    const targetLean = (p.vx / cfg.maxSpeed) * (p.isSliding ? -0.1 : 0.12);
+    p.leanAngle += (targetLean - p.leanAngle) * Math.min(1, dt * 12);
+
+    const activeBridge = p.onBridge
+      ? state.tiltingPlatforms.find((plat) => plat.id === p.bridgeId)
+      : null;
+
+    if (p.onGround && Math.abs(p.vx) > 22 && !p.isSliding) {
       p.walkCycle += dt * (Math.abs(p.vx) * 0.045);
-    } else if (p.onGround) {
-      p.walkCycle = 0;
+      p.strideBlend += (Math.min(1, Math.abs(p.vx) / 180) - p.strideBlend) * Math.min(1, dt * 14);
+      p.stepDistance += Math.abs(p.vx) * dt;
+      if (p.stepDistance >= 42) {
+        p.stepDistance -= 42;
+        state.spawnFootstepDust(
+          p.x + p.width * 0.5,
+          p.y + p.height,
+          Math.sign(p.vx) || p.facing,
+          2
+        );
+      }
+    } else {
+      p.strideBlend += (0 - p.strideBlend) * Math.min(1, dt * 11);
+      if (p.onGround && p.isSliding && Math.abs(p.vx) > 85 && Math.random() < dt * 18) {
+        state.spawnFootstepDust(
+          p.x + p.width * 0.5,
+          p.y + p.height,
+          Math.sign(p.vx) || p.facing,
+          1
+        );
+      }
+    }
+
+    // Detect lost-footing state (steeply tilted bridge OR falling below rim into crevasse)
+    const fallingIntoCrevasse = !p.onGround && p.vy > 140 && p.y > 515;
+    const unstableBridgeFooting = Boolean(activeBridge && activeBridge.zone !== 'safe');
+    p.losingFooting = fallingIntoCrevasse || unstableBridgeFooting;
+    if (p.losingFooting && Math.random() < dt * 12) {
+      state.spawnFrostPuff(p.x + p.width * 0.5, p.y + p.height - 4, 1);
     }
   }
 

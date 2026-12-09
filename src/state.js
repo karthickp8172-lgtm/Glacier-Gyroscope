@@ -224,12 +224,22 @@ export class GameState {
       vx: 0,
       vy: 0,
       facing: 1,
+      facingBlend: 1,
       onGround: false,
       onBridge: false,
       bridgeId: null,
       coyoteTimer: 0,
       jumpBufferTimer: 0,
       walkCycle: 0,
+      strideBlend: 0,
+      idleTime: 0,
+      leanAngle: 0,
+      squashX: 1,
+      squashY: 1,
+      stepDistance: 0,
+      isSliding: false,
+      losingFooting: false,
+      landPulse: 0,
     };
 
     this.spotlight = new SpotlightSystem(template.spotlight || {}, this.player);
@@ -405,6 +415,21 @@ export class GameState {
         radius: 2 + Math.random() * 3,
         life: 0.35 + Math.random() * 0.25,
         maxLife: 0.6,
+      });
+    }
+  }
+
+  spawnFootstepDust(x, y, moveDir = 1, count = 3) {
+    for (let i = 0; i < count; i += 1) {
+      if (this.frostPuffs.length >= 90) this.frostPuffs.shift();
+      this.frostPuffs.push({
+        x: x - moveDir * (4 + Math.random() * 6),
+        y: y - Math.random() * 3,
+        vx: -moveDir * (22 + Math.random() * 36),
+        vy: -10 - Math.random() * 26,
+        radius: 1.4 + Math.random() * 2.1,
+        life: 0.25 + Math.random() * 0.2,
+        maxLife: 0.45,
       });
     }
   }

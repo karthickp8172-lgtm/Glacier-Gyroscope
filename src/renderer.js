@@ -948,59 +948,185 @@ export class Renderer {
     const { theme } = GAME_CONFIG;
     const cx = p.x + p.width / 2;
     const bottomY = p.y + p.height;
+    const dir = p.facingBlend ?? p.facing ?? 1;
+    const windSigned = state.environment ? state.environment.wind.signedVelocity : 0;
 
-    ctx.save();
-
-    // Subtle ground contact shadow
+    // Ground contact shadow & landing frost ring
     if (p.onGround) {
+      ctx.save();
       ctx.fillStyle = 'rgba(2, 10, 20, 0.45)';
       ctx.beginPath();
-      ctx.ellipse(cx, bottomY + 1, p.width * 0.46, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, bottomY + 1, p.width * 0.46 * (p.squashX || 1), 4, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      if (p.landPulse > 0.02) {
+        const ringR = 14 + (1 - p.landPulse) * 22;
+        ctx.strokeStyle = `rgba(182, 245, 255, ${(p.landPulse * 0.65).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(cx, bottomY, ringR, 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
-    // Articulated placeholder legs
-    const stride = p.onGround ? Math.sin(p.walkCycle) * 5 : 4;
-    ctx.strokeStyle = '#0e2c47';
-    ctx.lineWidth = 6;
+    ctx.save();
+    ctx.translate(cx, bottomY);
+    ctx.scale(p.squashX || 1, p.squashY || 1);
+    ctx.rotate(p.leanAngle || 0);
+
+    const idleBob =
+      p.onGround && p.strideBlend < 0.15
+        ? Math.sin((p.idleTime || state.ambientTime) * 2.8) * 1.35
+        : 0;
+    const walkBob =
+      p.onGround && p.strideBlend > 0.05
+        ? -Math.abs(Math.sin(p.walkCycle)) * 2.4 * p.strideBlend
+        : 0;
+    const bodyOffsetY = idleBob + walkBob;
+
+    // Animated trailing scarf behind neck
+    const scarfDir = -Math.sign(dir || 1);
+    const scarfFlutter = Math.sin(state.ambientTime * 7 + (p.walkCycle || 0)) * 3;
+    const scarfTailX =
+      scarfDir * (12 + Math.min(14, Math.abs(p.vx) * 0.04)) + windSigned * 10;
+    const scarfTailY = -33 + bodyOffsetY + scarfFlutter + Math.min(8, Math.max(-8, -p.vy * 0.015));
+    ctx.strokeStyle = '#7ce8ff';
+    ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(cx - 5, bottomY - 16);
-    ctx.lineTo(cx - 5 - stride, bottomY - 2);
-    ctx.moveTo(cx + 5, bottomY - 16);
-    ctx.lineTo(cx + 5 + stride, bottomY - 2);
+    ctx.moveTo(0, -34 + bodyOffsetY);
+    ctx.quadraticCurveTo(scarfTailX * 0.55, -35 + bodyOffsetY - 2, scarfTailX, scarfTailY);
+    ctx.stroke();
+
+    // Articulated legs (idle, walk blend, slide brace, air tuck, or lost-footing flail)
+    let leftFootX = -5;
+    let rightFootX = 5;
+    let leftFootY = -2;
+    let rightFootY = -2;
+
+    if (p.losingFooting && !p.onGround) {
+      const flail = Math.sin(state.ambientTime * 22) * 7;
+      leftFootX = -7 + flail;
+      rightFootX = 7 - flail;
+      leftFootY = -4 - Math.abs(flail) * 0.4;
+      rightFootY = -4 - Math.abs(flail) * 0.4;
+    } else if (!p.onGround) {
+      const lift = p.vy < 0 ? -4 : -1;
+      leftFootX = -5 - dir * 2;
+      rightFootX = 5 - dir * 1;
+      leftFootY = -4 + lift;
+      rightFootY = -2;
+    } else if (p.isSliding) {
+      leftFootX = -8;
+      rightFootX = 8;
+    } else {
+      const stride = Math.sin(p.walkCycle) * 7 * (p.strideBlend || 0);
+      leftFootX = -4.5 - stride;
+      rightFootX = 4.5 + stride;
+      leftFootY = -2 - Math.max(0, -Math.cos(p.walkCycle)) * 3 * (p.strideBlend || 0);
+      rightFootY = -2 - Math.max(0, Math.cos(p.walkCycle)) * 3 * (p.strideBlend || 0);
+    }
+
+    ctx.strokeStyle = '#0e2c47';
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, -17 + bodyOffsetY);
+    ctx.lineTo(leftFootX, leftFootY);
+    ctx.moveTo(4, -17 + bodyOffsetY);
+    ctx.lineTo(rightFootX, rightFootY);
+    ctx.stroke();
+
+    // Expedition boots
+    ctx.fillStyle = '#9eeeff';
+    ctx.beginPath();
+    ctx.arc(leftFootX, leftFootY, 2.6, 0, Math.PI * 2);
+    ctx.arc(rightFootX, rightFootY, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Back arm swing
+    const armSwing = p.onGround
+      ? Math.sin(p.walkCycle) * 6 * (p.strideBlend || 0)
+      : p.losingFooting
+        ? -10
+        : -4;
+    ctx.strokeStyle = '#1b557a';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(-dir * 5, -31 + bodyOffsetY);
+    ctx.lineTo(-dir * 7 - armSwing, -20 + bodyOffsetY + (p.losingFooting ? -8 : 0));
     ctx.stroke();
 
     // Insulated expedition parka torso
     ctx.fillStyle = theme.playerCoat;
     ctx.beginPath();
-    ctx.roundRect(p.x + 4, p.y + 16, p.width - 8, 24, 7);
+    ctx.roundRect(-13, -36 + bodyOffsetY, 26, 23, 7);
     ctx.fill();
 
-    // Shoulder / pack trim
+    // Expedition pack & pulsing beacon LED
+    const packX = dir >= 0 ? -15 : 7;
     ctx.fillStyle = '#0d3150';
     ctx.beginPath();
-    ctx.roundRect(p.facing > 0 ? p.x + 2 : p.x + p.width - 10, p.y + 19, 8, 17, 3);
+    ctx.roundRect(packX, -33 + bodyOffsetY, 8, 17, 3);
     ctx.fill();
 
-    // Helmet & glowing visor
+    const ledPulse = 0.5 + 0.5 * Math.sin(state.ambientTime * 4);
+    ctx.fillStyle = p.losingFooting
+      ? '#fb7185'
+      : `rgba(124, 232, 255, ${(0.6 + ledPulse * 0.4).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(packX + 4, -29 + bodyOffsetY, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Front arm swing (or raised balance arm when losing footing / sliding)
+    const frontArmY = p.losingFooting
+      ? -38 + bodyOffsetY + Math.sin(state.ambientTime * 20) * 4
+      : p.isSliding
+        ? -24 + bodyOffsetY
+        : -19 + bodyOffsetY;
+    ctx.strokeStyle = '#6ce5ff';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(dir * 5, -31 + bodyOffsetY);
+    ctx.lineTo(dir * 8 + armSwing, frontArmY);
+    ctx.stroke();
+
+    // Helmet & smoothly blended directional visor
     ctx.fillStyle = theme.playerTrim;
     ctx.beginPath();
-    ctx.arc(cx, p.y + 11, 11, 0, Math.PI * 2);
+    ctx.arc(0, -41 + bodyOffsetY, 11, 0, Math.PI * 2);
     ctx.fill();
 
+    const visorCenterX = dir * 5;
     ctx.fillStyle = '#092238';
-    const visorX = p.facing > 0 ? cx + 1 : cx - 10;
     ctx.beginPath();
-    ctx.roundRect(visorX, p.y + 7, 9, 6, 3);
+    ctx.roundRect(visorCenterX - 4.5, -45 + bodyOffsetY, 9, 6, 3);
     ctx.fill();
 
-    ctx.fillStyle = theme.playerVisor;
+    ctx.fillStyle = p.losingFooting ? '#fbbf24' : theme.playerVisor;
     ctx.beginPath();
-    ctx.roundRect(visorX + (p.facing > 0 ? 2 : 1), p.y + 8.5, 6, 3, 1.5);
+    ctx.roundRect(visorCenterX - 3, -43.5 + bodyOffsetY, 6, 3, 1.5);
     ctx.fill();
 
     ctx.restore();
+
+    // Lost-footing / slipping visual cue above player
+    if (p.losingFooting && state.mode === GAME_STATES.PLAYING) {
+      ctx.save();
+      const blink = 0.6 + 0.4 * Math.sin(state.ambientTime * 16);
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = p.onGround
+        ? `rgba(253, 230, 138, ${blink.toFixed(3)})`
+        : `rgba(251, 113, 133, ${blink.toFixed(3)})`;
+      ctx.fillText(
+        p.onGround ? '! SLIPPING' : '! LOST FOOTING',
+        cx,
+        p.y - 12
+      );
+      ctx.restore();
+    }
   }
 
   _drawParticles(ctx, state) {
