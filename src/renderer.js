@@ -53,15 +53,21 @@ export class Renderer {
     ctx.save();
     ctx.clearRect(0, 0, width, height);
 
-    // Subtle camera jitter during glacial tremors while playing
-    if (state.mode === GAME_STATES.PLAYING && state.tremorActive) {
-      const shakeX = (Math.random() - 0.5) * 3.5;
-      const shakeY = (Math.random() - 0.5) * 2.5;
+    // Accessibility-aware trauma camera shake while playing
+    const shakeScale =
+      typeof state.getShakeScale === 'function' ? state.getShakeScale() : 1;
+    const trauma = state.shakeTrauma || 0;
+    if (state.mode === GAME_STATES.PLAYING && shakeScale > 0 && trauma > 0.005) {
+      const mag = trauma * trauma * 7.5 * shakeScale;
+      const t = state.ambientTime * 46;
+      const shakeX = (Math.sin(t * 1.3) * 0.65 + (Math.random() - 0.5) * 0.7) * mag;
+      const shakeY = (Math.cos(t * 1.7) * 0.65 + (Math.random() - 0.5) * 0.7) * mag * 0.75;
       ctx.translate(shakeX, shakeY);
     }
 
     this._drawSkyAndAurora(ctx, state);
-    this._drawMountains(ctx);
+    this._drawMountains(ctx, state);
+    this._drawSnowLayer(ctx, state, 0, 1);
     this._drawCrevasses(ctx, state);
     this._drawFloors(ctx, state);
     this._drawCornices(ctx, state);
@@ -74,6 +80,7 @@ export class Renderer {
     this._drawSpotlight(ctx, state);
     this._drawEnvironmentalFeedback(ctx, state);
     this._drawCheckpointAndRecoveryOverlay(ctx, state);
+    this._drawVictoryTransition(ctx, state);
     this._drawPointerReticle(ctx, state);
 
     ctx.restore();
@@ -126,7 +133,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawMountains(ctx) {
+  _drawMountains(ctx, state) {
     const { width, height } = GAME_CONFIG.canvas;
     const { theme } = GAME_CONFIG;
 
@@ -167,6 +174,42 @@ export class Renderer {
       else ctx.lineTo(px, py);
     }
     ctx.stroke();
+
+    // Distant alpine valley atmospheric haze separating mountains from foreground shelves
+    const fogGrad = ctx.createLinearGradient(0, 390, 0, 560);
+    fogGrad.addColorStop(0, 'rgba(13, 38, 66, 0)');
+    fogGrad.addColorStop(0.65, 'rgba(20, 58, 92, 0.24)');
+    fogGrad.addColorStop(1, 'rgba(9, 26, 46, 0)');
+    ctx.fillStyle = fogGrad;
+    ctx.fillRect(0, 390, width, 170);
+  }
+
+  _drawSnowLayer(ctx, state, minDepth, maxDepth) {
+    const windSigned =
+      state.mode === GAME_STATES.PLAYING && state.environment
+        ? state.environment.wind.signedVelocity
+        : 0;
+
+    for (const flake of state.snow) {
+      const depth = flake.depth ?? 1;
+      if (depth < minDepth || depth > maxDepth) continue;
+      const windStreakX = windSigned * 12 * (flake.windScale ?? 1);
+
+      if (Math.abs(windStreakX) > 2.2) {
+        ctx.strokeStyle = `rgba(218, 246, 255, ${(flake.alpha * 0.85).toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.8, flake.radius * 0.8);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(flake.x, flake.y);
+        ctx.lineTo(flake.x - windStreakX, flake.y - 3.2 * (0.6 + depth * 0.3));
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = `rgba(220, 246, 255, ${flake.alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   _drawCrevasses(ctx, state) {
@@ -174,28 +217,65 @@ export class Renderer {
     const { theme } = GAME_CONFIG;
 
     for (const crevasse of state.level.crevasses) {
-      const abyssGrad = ctx.createLinearGradient(0, 500, 0, height);
+      const topY = 420;
+      const abyssGrad = ctx.createLinearGradient(0, topY, 0, height);
       abyssGrad.addColorStop(0, 'rgba(5, 16, 30, 0)');
-      abyssGrad.addColorStop(0.28, theme.crevasseTop);
+      abyssGrad.addColorStop(0.24, theme.crevasseTop);
       abyssGrad.addColorStop(1, theme.crevasseBottom);
 
       ctx.fillStyle = abyssGrad;
-      ctx.fillRect(crevasse.x, 500, crevasse.width, height - 500);
+      ctx.fillRect(crevasse.x, topY, crevasse.width, height - topY);
 
-      // Rising glacial mist inside the crevasse
-      const mistOffset = Math.sin(state.ambientTime * 1.1 + crevasse.x * 0.01) * 8;
-      const mistGrad = ctx.createLinearGradient(0, height - 110, 0, height);
-      mistGrad.addColorStop(0, 'rgba(108, 229, 255, 0)');
-      mistGrad.addColorStop(1, theme.crevasseMist);
-      ctx.fillStyle = mistGrad;
-      ctx.fillRect(crevasse.x, height - 105 + mistOffset, crevasse.width, 115);
-
-      // Subtle warning chevron markers on crevasse rim
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
-      ctx.lineWidth = 1.5;
+      // Deep glacial chasm wall silhouettes fading down either rim
+      ctx.save();
       ctx.beginPath();
-      ctx.moveTo(crevasse.x + 8, height - 18);
-      ctx.lineTo(crevasse.x + crevasse.width - 8, height - 18);
+      ctx.rect(crevasse.x, topY, crevasse.width, height - topY);
+      ctx.clip();
+
+      const wallW = Math.min(44, crevasse.width * 0.16);
+      const leftWallGrad = ctx.createLinearGradient(crevasse.x, 0, crevasse.x + wallW, 0);
+      leftWallGrad.addColorStop(0, 'rgba(26, 72, 110, 0.34)');
+      leftWallGrad.addColorStop(1, 'rgba(5, 16, 30, 0)');
+      ctx.fillStyle = leftWallGrad;
+      ctx.fillRect(crevasse.x, 510, wallW, height - 510);
+
+      const rightX = crevasse.x + crevasse.width;
+      const rightWallGrad = ctx.createLinearGradient(rightX, 0, rightX - wallW, 0);
+      rightWallGrad.addColorStop(0, 'rgba(26, 72, 110, 0.34)');
+      rightWallGrad.addColorStop(1, 'rgba(5, 16, 30, 0)');
+      ctx.fillStyle = rightWallGrad;
+      ctx.fillRect(rightX - wallW, 510, wallW, height - 510);
+
+      // Drifting dual-band atmospheric fog rising from the crevasse abyss
+      const driftA = Math.sin(state.ambientTime * 0.85 + crevasse.x * 0.01) * 18;
+      const driftB = Math.cos(state.ambientTime * 0.65 + crevasse.x * 0.02) * 24;
+      for (let band = 0; band < 2; band += 1) {
+        const bandY = height - (band === 0 ? 115 : 78) + (band === 0 ? driftA * 0.3 : driftB * 0.25);
+        const fogBand = ctx.createLinearGradient(0, bandY, 0, height);
+        fogBand.addColorStop(0, 'rgba(108, 229, 255, 0)');
+        fogBand.addColorStop(0.55, band === 0 ? 'rgba(108, 229, 255, 0.11)' : theme.crevasseMist);
+        fogBand.addColorStop(1, 'rgba(84, 212, 245, 0.2)');
+        ctx.fillStyle = fogBand;
+        ctx.beginPath();
+        ctx.ellipse(
+          crevasse.x + crevasse.width * 0.5 + (band === 0 ? driftA : -driftB),
+          height - (band === 0 ? 34 : 10),
+          crevasse.width * 0.62,
+          band === 0 ? 64 : 48,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Subtle warning floor datum line in crevasse depth
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.22)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(crevasse.x + 8, height - 16);
+      ctx.lineTo(crevasse.x + crevasse.width - 8, height - 16);
       ctx.stroke();
     }
   }
@@ -229,12 +309,15 @@ export class Renderer {
       }
       ctx.restore();
 
-      // Frosted top snow/ice crust
+      // Frosted top snow/ice crust with crisp specular rim highlight
       const crustGrad = ctx.createLinearGradient(0, floor.y, 0, floor.y + 12);
       crustGrad.addColorStop(0, theme.iceSurfaceTop);
       crustGrad.addColorStop(1, theme.iceSurfaceMid);
       ctx.fillStyle = crustGrad;
       ctx.fillRect(floor.x, floor.y, floor.width, 10);
+
+      ctx.fillStyle = 'rgba(235, 252, 255, 0.55)';
+      ctx.fillRect(floor.x + 1, floor.y, floor.width - 2, 2);
 
       // Crisp ice edge outline
       ctx.strokeStyle = theme.iceEdgeStroke;
@@ -288,17 +371,32 @@ export class Renderer {
       const rIn = gyro.innerRadius;
       const rCore = gyro.rotorRadius;
 
-      // Ambient radial aura
-      const auraGrad = ctx.createRadialGradient(0, 0, rCore * 0.4, 0, 0, rOut + 18);
-      auraGrad.addColorStop(
-        0,
-        gyro.isAligned ? 'rgba(94, 252, 232, 0.22)' : 'rgba(92, 225, 230, 0.14)'
-      );
+      // Ambient radial aura & harmonic alignment corona
+      const auraR = rOut + (gyro.isAligned ? 28 : 20);
+      const auraGrad = ctx.createRadialGradient(0, 0, rCore * 0.4, 0, 0, auraR);
+      if (gyro.isAligned) {
+        const alignPulse = 0.24 + 0.08 * Math.sin(state.ambientTime * 4.5);
+        auraGrad.addColorStop(0, `rgba(94, 252, 232, ${alignPulse.toFixed(3)})`);
+        auraGrad.addColorStop(0.55, 'rgba(108, 229, 255, 0.14)');
+      } else {
+        const syncGlow = 0.11 + (gyro.coordinationScore || 0) * 0.11;
+        auraGrad.addColorStop(0, `rgba(92, 225, 230, ${syncGlow.toFixed(3)})`);
+      }
       auraGrad.addColorStop(1, 'rgba(92, 225, 230, 0)');
       ctx.fillStyle = auraGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, rOut + 18, 0, Math.PI * 2);
+      ctx.arc(0, 0, auraR, 0, Math.PI * 2);
       ctx.fill();
+
+      // Secondary harmonic resonance halo when both gimbal rings lock
+      if (gyro.isAligned) {
+        const haloPulse = 0.45 + 0.3 * Math.sin(state.ambientTime * 5.2);
+        ctx.strokeStyle = `rgba(94, 252, 232, ${(haloPulse * 0.55).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, rOut + 9 + haloPulse * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Target lock shockwave feedback
       if (gyro.lockPulse > 0) {
@@ -612,15 +710,36 @@ export class Renderer {
   }
 
   _drawRingTrail(ctx, trail, radius, rgb, pointSize) {
+    if (!trail || trail.length === 0) return;
+
+    // Connected glowing trail segments for smooth motion continuity
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 1; i < trail.length; i += 1) {
+      const a = trail[i - 1];
+      const b = trail[i];
+      if (Math.abs(b.angle - a.angle) > 1.2) continue;
+      const life = Math.min(a.life, b.life);
+      const alpha = Math.max(0, life * 0.42);
+      ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = pointSize * (0.7 + life * 0.9);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a.angle) * radius, Math.sin(a.angle) * radius);
+      ctx.lineTo(Math.cos(b.angle) * radius, Math.sin(b.angle) * radius);
+      ctx.stroke();
+    }
+
+    // Tapered glowing ember nodes
     for (const sample of trail) {
       const x = Math.cos(sample.angle) * radius;
       const y = Math.sin(sample.angle) * radius;
-      const alpha = Math.max(0, sample.life * 0.55);
+      const alpha = Math.max(0, sample.life * 0.62);
       ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(x, y, pointSize * (0.45 + 0.55 * sample.life), 0, Math.PI * 2);
+      ctx.arc(x, y, pointSize * (0.4 + 0.6 * sample.life), 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
   }
 
   _drawVelocityArc(ctx, radius, angle, velocity, maxVel, color) {
@@ -685,20 +804,58 @@ export class Renderer {
       if (isBridge && plat.joltPulse > 0) {
         ctx.shadowColor = '#fbbf24';
         ctx.shadowBlur = 16 * plat.joltPulse;
+      } else if (isBridge && plat.stabilizePulse > 0) {
+        ctx.shadowColor = '#5efce8';
+        ctx.shadowBlur = 18 * plat.stabilizePulse;
       }
 
-      // Platform body
-      ctx.fillStyle = bodyColor;
+      // Layered icy body gradient + diagonal crystalline facets
+      const deckGrad = ctx.createLinearGradient(0, -hh, 0, hh);
+      deckGrad.addColorStop(0, bodyColor);
+      deckGrad.addColorStop(1, '#091b2e');
+      ctx.fillStyle = deckGrad;
       ctx.beginPath();
       ctx.roundRect(-hw, -hh, plat.width, plat.height, 5);
       ctx.fill();
       ctx.shadowBlur = 0;
 
-      // Top ice/alloy surface strip
-      ctx.fillStyle = topColor;
+      ctx.save();
       ctx.beginPath();
-      ctx.roundRect(-hw, -hh, plat.width, 7, [5, 5, 1, 1]);
-      ctx.fill();
+      ctx.roundRect(-hw, -hh, plat.width, plat.height, 5);
+      ctx.clip();
+
+      ctx.fillStyle = 'rgba(182, 245, 255, 0.08)';
+      for (let fx = -hw - 20; fx < hw + 40; fx += 44) {
+        ctx.beginPath();
+        ctx.moveTo(fx, -hh + 6);
+        ctx.lineTo(fx + 14, -hh + 6);
+        ctx.lineTo(fx - 4, hh);
+        ctx.lineTo(fx - 18, hh);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Stabilization shimmer wave sweeping across deck when stabilizing
+      if (isBridge && plat.stabilizePulse > 0.02) {
+        const waveX = -hw + (1 - plat.stabilizePulse) * (plat.width + 80) - 40;
+        const sweepGrad = ctx.createLinearGradient(waveX - 42, 0, waveX + 42, 0);
+        sweepGrad.addColorStop(0, 'rgba(94, 252, 232, 0)');
+        sweepGrad.addColorStop(
+          0.5,
+          `rgba(164, 255, 242, ${(plat.stabilizePulse * 0.55).toFixed(3)})`
+        );
+        sweepGrad.addColorStop(1, 'rgba(94, 252, 232, 0)');
+        ctx.fillStyle = sweepGrad;
+        ctx.fillRect(-hw, -hh, plat.width, plat.height);
+      }
+
+      // Top ice/alloy surface strip + reflective specular glint
+      ctx.fillStyle = topColor;
+      ctx.fillRect(-hw, -hh, plat.width, 7);
+
+      ctx.fillStyle = 'rgba(240, 253, 255, 0.55)';
+      ctx.fillRect(-hw + 4, -hh + 1, plat.width - 8, 1.6);
+      ctx.restore();
 
       // Border
       ctx.strokeStyle = borderColor;
@@ -706,6 +863,22 @@ export class Renderer {
       ctx.beginPath();
       ctx.roundRect(-hw, -hh, plat.width, plat.height, 5);
       ctx.stroke();
+
+      // Stabilization ring pulse around bridge center
+      if (isBridge && plat.stabilizePulse > 0.02) {
+        const pulseScale = 1 - plat.stabilizePulse;
+        ctx.strokeStyle = `rgba(94, 252, 232, ${(plat.stabilizePulse * 0.68).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(
+          -hw - pulseScale * 18,
+          -hh - pulseScale * 10,
+          plat.width + pulseScale * 36,
+          plat.height + pulseScale * 20,
+          8
+        );
+        ctx.stroke();
+      }
 
       // Mechanical pivot trunnion on crevasse-bridge platforms
       if (isBridge) {
@@ -1194,38 +1367,20 @@ export class Renderer {
   }
 
   _drawParticles(ctx, state) {
-    const windSigned =
-      state.mode === GAME_STATES.PLAYING && state.environment
-        ? state.environment.wind.signedVelocity
-        : 0;
-    const windStreakX = windSigned * 14;
-
-    // Frost puffs from jumps & landings
+    // Frost puffs & beacon extraction bursts
     for (const puff of state.frostPuffs) {
-      const alpha = Math.max(0, puff.life / puff.maxLife) * 0.7;
-      ctx.fillStyle = `rgba(196, 244, 255, ${alpha.toFixed(3)})`;
+      const alpha = Math.max(0, puff.life / puff.maxLife) * 0.78;
+      ctx.fillStyle =
+        puff.tint === 'gold'
+          ? `rgba(253, 224, 71, ${alpha.toFixed(3)})`
+          : `rgba(196, 244, 255, ${alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(puff.x, puff.y, puff.radius, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Ambient & wind-driven falling snow
-    for (const flake of state.snow) {
-      if (Math.abs(windStreakX) > 2.5) {
-        ctx.strokeStyle = `rgba(220, 246, 255, ${(flake.alpha * 0.85).toFixed(3)})`;
-        ctx.lineWidth = flake.radius * 0.85;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(flake.x, flake.y);
-        ctx.lineTo(flake.x - windStreakX, flake.y - 3.5);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = `rgba(220, 246, 255, ${flake.alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    // Crisp foreground falling snow layer (depth === 2)
+    this._drawSnowLayer(ctx, state, 2, 2);
 
     // Dynamic cornice icy shards & snow chunks
     for (const d of state.debrisParticles) {
@@ -1290,10 +1445,12 @@ export class Renderer {
       let offsetY = 0;
       let alpha = 1;
 
+      const shakeScale =
+        typeof state.getShakeScale === 'function' ? state.getShakeScale() : 1;
       const flutter = Math.sin(state.ambientTime * 2.3 + cor.swayPhase) * 1.1;
 
       if (cor.phase === 'cracking') {
-        const vib = (0.8 + cor.crackProgress * 2.2);
+        const vib = (0.8 + cor.crackProgress * 2.2) * shakeScale;
         offsetX = (Math.random() - 0.5) * vib;
         offsetY = cor.crackProgress * 3 + (Math.random() - 0.5) * vib;
       } else if (cor.phase === 'shearing') {
@@ -1618,7 +1775,28 @@ export class Renderer {
     if (state.mode !== GAME_STATES.PLAYING || !state.environment) return;
 
     const env = state.environment.getSummary();
-    const { width } = GAME_CONFIG.canvas;
+    const { width, height } = GAME_CONFIG.canvas;
+
+    // Subtle edge pulse when a jolt or cornice shear impacts
+    if ((state.impactFlash || 0) > 0.02) {
+      ctx.save();
+      const edgeGrad = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.5,
+        width * 0.28,
+        width * 0.5,
+        height * 0.5,
+        width * 0.65
+      );
+      edgeGrad.addColorStop(0, 'rgba(251, 191, 36, 0)');
+      edgeGrad.addColorStop(
+        1,
+        `rgba(251, 146, 60, ${(state.impactFlash * 0.22).toFixed(3)})`
+      );
+      ctx.fillStyle = edgeGrad;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
 
     // Subtle horizontal wind gust streaks across the arena
     if (env.windStrength > 0.12) {
@@ -1775,6 +1953,54 @@ export class Renderer {
       );
       ctx.restore();
     }
+  }
+
+  _drawVictoryTransition(ctx, state) {
+    const vic = state.victoryTransition;
+    if (!vic || !vic.active) return;
+
+    const { width, height } = GAME_CONFIG.canvas;
+    const progress = 1 - Math.max(0, vic.timer / Math.max(0.01, vic.duration));
+    const easeOut = 1 - Math.pow(1 - progress, 3);
+
+    ctx.save();
+
+    // Expanding luminous extraction beam at beacon
+    const beamW = 36 + easeOut * 140;
+    const beamGrad = ctx.createLinearGradient(
+      vic.beaconX - beamW * 0.5,
+      0,
+      vic.beaconX + beamW * 0.5,
+      0
+    );
+    beamGrad.addColorStop(0, 'rgba(124, 232, 255, 0)');
+    beamGrad.addColorStop(0.5, `rgba(190, 250, 255, ${(0.55 * (1 - progress * 0.35)).toFixed(3)})`);
+    beamGrad.addColorStop(1, 'rgba(124, 232, 255, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.fillRect(vic.beaconX - beamW * 0.5, 0, beamW, height);
+
+    // Concentric extraction shockwaves
+    for (let ring = 0; ring < 2; ring += 1) {
+      const rp = (progress + ring * 0.22) % 1;
+      const r = 24 + rp * 220;
+      ctx.strokeStyle =
+        ring === 0
+          ? `rgba(94, 252, 232, ${((1 - rp) * 0.78).toFixed(3)})`
+          : `rgba(253, 224, 71, ${((1 - rp) * 0.52).toFixed(3)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(vic.beaconX, vic.beaconY, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Soft icy-bright fade near transition handoff to Victory screen
+    if (progress > 0.55) {
+      const fadeAlpha = ((progress - 0.55) / 0.45) * 0.42;
+      ctx.fillStyle = `rgba(182, 245, 255, ${fadeAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    ctx.restore();
   }
 
   _drawPointerReticle(ctx, state) {

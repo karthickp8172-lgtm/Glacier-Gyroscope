@@ -67,6 +67,7 @@ export class TiltingPlatform {
     this.requireStabilizedToCross = Boolean(definition.requireStabilizedToCross);
     this.isSafeToCross = !this.requireStabilizedToCross;
     this.safeUnlockPulse = 0;
+    this.stabilizePulse = 0;
     this.blockedWarningTimer = 0;
 
     this.joltPulse = 0;
@@ -162,6 +163,9 @@ export class TiltingPlatform {
     if (this.safeUnlockPulse > 0) {
       this.safeUnlockPulse = Math.max(0, this.safeUnlockPulse - dt * 1.1);
     }
+    if (this.stabilizePulse > 0) {
+      this.stabilizePulse = Math.max(0, this.stabilizePulse - dt * 0.95);
+    }
     if (this.blockedWarningTimer > 0) {
       this.blockedWarningTimer = Math.max(0, this.blockedWarningTimer - dt);
     }
@@ -240,6 +244,7 @@ export class TiltingPlatform {
     this.tiltRad = this.angle;
 
     // Evaluate safe vs warning vs critical tilt zones
+    const prevZone = this.zone;
     const absAngle = Math.abs(this.angle);
     if (absAngle > this.criticalTiltLimitRad) {
       this.zone = 'critical';
@@ -247,6 +252,10 @@ export class TiltingPlatform {
     } else {
       this.zone = absAngle > this.safeTiltLimitRad ? 'warning' : 'safe';
       this.criticalTimer = Math.max(0, this.criticalTimer - dt * 1.45);
+    }
+
+    if (prevZone !== 'safe' && this.zone === 'safe') {
+      this.stabilizePulse = Math.max(this.stabilizePulse, 0.85);
     }
 
     this.criticalRatio = clamp(this.criticalTimer / this.maxCriticalHoldSec, 0, 1);
@@ -281,6 +290,7 @@ export class TiltingPlatform {
 
       if (!prevSafe && this.isSafeToCross) {
         this.safeUnlockPulse = 1;
+        this.stabilizePulse = 1;
       }
     }
 

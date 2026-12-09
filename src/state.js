@@ -1,25 +1,36 @@
 import { AchievementSystem } from './achievements.js';
-import { DIFFICULTY_PRESETS, GAME_CONFIG, GAME_STATES, LEVELS } from './config.js';
+import {
+  DIFFICULTY_PRESETS,
+  GAME_CONFIG,
+  GAME_STATES,
+  LEVELS,
+  SHAKE_PRESETS,
+} from './config.js';
 import { EnvironmentController } from './environment.js';
 import { GyroscopeAssembly } from './gyroscope.js';
 import { TiltingPlatform } from './platform.js';
 import { SpotlightSystem } from './spotlight.js';
 
 /**
- * Creates ambient snow particles across the logical canvas.
+ * Creates depth-layered ambient snow particles across the logical canvas.
  */
 function createSnowParticles(count) {
   const { width, height } = GAME_CONFIG.canvas;
   const snow = [];
   for (let i = 0; i < count; i += 1) {
+    const roll = i % 10;
+    const depth = roll < 4 ? 0 : roll < 8 ? 1 : 2;
+    const depthScale = depth === 0 ? 0.58 : depth === 1 ? 0.92 : 1.38;
     snow.push({
       x: Math.random() * width,
       y: Math.random() * height,
-      radius: 1 + Math.random() * 2.2,
-      speedY: 18 + Math.random() * 34,
-      driftX: -14 + Math.random() * 10,
+      depth,
+      radius: (0.85 + Math.random() * 1.45) * depthScale,
+      speedY: (16 + Math.random() * 28) * depthScale,
+      driftX: (-10 + Math.random() * 7) * depthScale,
+      windScale: 0.45 + depth * 0.45,
       phase: Math.random() * Math.PI * 2,
-      alpha: 0.22 + Math.random() * 0.45,
+      alpha: depth === 0 ? 0.16 + Math.random() * 0.18 : depth === 1 ? 0.28 + Math.random() * 0.25 : 0.45 + Math.random() * 0.28,
     });
   }
   return snow;
@@ -45,6 +56,30 @@ function createStars(count) {
 const PROGRESS_STORAGE_KEY = 'glacier_gyroscope_unlocked_level';
 const CAMPAIGN_STORAGE_KEY = 'glacier_gyroscope_campaign_v1';
 const DIFFICULTY_STORAGE_KEY = 'glacier_gyroscope_difficulty_v1';
+const VISUAL_STORAGE_KEY = 'glacier_gyroscope_visual_v1';
+
+function loadVisualSettings() {
+  try {
+    const raw = window.localStorage?.getItem(VISUAL_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && SHAKE_PRESETS[parsed.shakeIntensity]) {
+        return { shakeIntensity: parsed.shakeIntensity };
+      }
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+  return { shakeIntensity: 'full' };
+}
+
+function saveVisualSettings(settings) {
+  try {
+    window.localStorage?.setItem(VISUAL_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
 
 function loadSavedDifficulty() {
   try {
@@ -121,6 +156,9 @@ export class GameState {
     this.mode = GAME_STATES.MENU;
     this.levelIndex = 0;
     this.difficulty = loadSavedDifficulty();
+    this.visualSettings = loadVisualSettings();
+    this.shakeTrauma = 0;
+    this.impactFlash = 0;
     this.unlockedLevel = saved.unlockedLevel;
     this.completedLevels = saved.completedLevels;
     this.achievements = new AchievementSystem();
@@ -180,6 +218,13 @@ export class GameState {
       label: '',
       reason: '',
     };
+    this.victoryTransition = {
+      active: false,
+      timer: 0,
+      duration: 1.35,
+      beaconX: 0,
+      beaconY: 0,
+    };
     this.environment = null;
     this.activeGyroIndex = 0;
     this.joltState = {
@@ -210,10 +255,16 @@ export class GameState {
     this.elapsedTime = 0;
     this.tremorTimer = 0;
     this.tremorActive = false;
+    this.shakeTrauma = 0;
+    this.impactFlash = 0;
     this.failureReason = '';
     this.failureTip = '';
     this.frostPuffs = [];
     this.debrisParticles = [];
+    if (this.victoryTransition) {
+      this.victoryTransition.active = false;
+      this.victoryTransition.timer = 0;
+    }
 
     const diff = this.getDifficultyPreset();
     const basePlatPhys = {
@@ -274,6 +325,13 @@ export class GameState {
       duration: 1.05,
       label: '',
       reason: '',
+    };
+    this.victoryTransition = {
+      active: false,
+      timer: 0,
+      duration: 1.35,
+      beaconX: 0,
+      beaconY: 0,
     };
 
     this.tiltingPlatforms = this.level.platforms.filter(
@@ -369,6 +427,55 @@ export class GameState {
 
   getDifficultyPreset() {
     return DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.standard;
+  }
+
+  getShakeScale() {
+    const preset = SHAKE_PRESETS[this.visualSettings?.shakeIntensity] || SHAKE_PRESETS.full;
+    return preset.scale;
+  }
+
+  setShakeIntensity(mode) {
+    if (!SHAKE_PRESETS[mode]) return;
+    this.visualSettings = { ...this.visualSettings, shakeIntensity: mode };
+    saveVisualSettings(this.visualSettings);
+  }
+
+  addShakeTrauma(amount) {
+    this.shakeTrauma = Math.min(1, Math.max(this.shakeTrauma, 0) + amount);
+  }
+
+  triggerVictoryTransition() {
+    if (this.victoryTransition.active) return false;
+    const goal = this.level.goal;
+    const bx = goal.x + goal.width * 0.5;
+    const by = goal.y + goal.height * 0.35;
+    this.victoryTransition = {
+      active: true,
+      timer: this.victoryTransition.duration,
+      duration: this.victoryTransition.duration,
+      beaconX: bx,
+      beaconY: by,
+    };
+    this.spawnBeaconBurst(bx, by, 26);
+    return true;
+  }
+
+  spawnBeaconBurst(x, y, count = 22) {
+    for (let i = 0; i < count; i += 1) {
+      if (this.frostPuffs.length >= 110) this.frostPuffs.shift();
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+      const speed = 55 + Math.random() * 145;
+      this.frostPuffs.push({
+        x: x + (Math.random() - 0.5) * 10,
+        y: y + (Math.random() - 0.5) * 16,
+        vx: Math.cos(angle) * speed * 0.75,
+        vy: Math.sin(angle) * speed - 65,
+        radius: 2 + Math.random() * 3.2,
+        life: 0.65 + Math.random() * 0.55,
+        maxLife: 1.2,
+        tint: i % 3 === 0 ? 'gold' : 'cyan',
+      });
+    }
   }
 
   setDifficulty(difficultyId) {

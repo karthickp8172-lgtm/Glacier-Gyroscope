@@ -151,7 +151,7 @@
               Controls &amp; Instructions
             </button>
             <button id="btn-menu-audio" class="btn btn-ghost" type="button">
-              Audio Settings
+              Audio &amp; FX Settings
             </button>
             <button id="btn-menu-achievements" class="btn btn-ghost" type="button">
               Achievements (0/6)
@@ -359,13 +359,13 @@
         </div>
       </section>
 
-      <!-- Audio Settings Modal -->
-      <section id="audio-overlay" class="overlay hidden" aria-label="Audio Settings">
+      <!-- Audio & Visual Accessibility Settings Modal -->
+      <section id="audio-overlay" class="overlay hidden" aria-label="Audio and Visual Settings">
         <div class="overlay-card compact-card audio-modal-card">
-          <span class="eyebrow">Soundscape</span>
-          <h2 class="overlay-title">Audio Settings</h2>
+          <span class="eyebrow">Soundscape &amp; Accessibility</span>
+          <h2 class="overlay-title">Audio &amp; FX Settings</h2>
           <p class="overlay-desc">
-            Adjust alpine ambience and mechanical sound effects. Preferences are saved automatically.
+            Adjust alpine ambience, sound effects, and screen shake intensity. Preferences save automatically.
           </p>
 
           <div class="audio-controls-list">
@@ -384,6 +384,18 @@
               </div>
               <input id="slider-sfx-vol" type="range" min="0" max="100" value="85" />
             </label>
+
+            <div class="audio-slider-row">
+              <div class="audio-slider-header">
+                <span>Screen Shake Intensity</span>
+                <span id="val-shake-mode" class="mono">Full</span>
+              </div>
+              <div id="shake-select-row" class="shake-pills" role="group" aria-label="Screen Shake Intensity">
+                <button id="btn-shake-off" class="diff-pill" type="button" data-shake="off">Off</button>
+                <button id="btn-shake-reduced" class="diff-pill" type="button" data-shake="reduced">Reduced</button>
+                <button id="btn-shake-full" class="diff-pill active" type="button" data-shake="full">Full</button>
+              </div>
+            </div>
           </div>
 
           <div class="overlay-actions">

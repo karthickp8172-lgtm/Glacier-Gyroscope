@@ -205,21 +205,29 @@ export class GyroscopeAssembly {
       this._trailAccumulator = 0;
 
       if (Math.abs(this.outer.angularVelocity) > 0.14) {
-        this.outer.trail.push({ angle: this.outer.angle, life: 1 });
+        this.outer.trail.push({
+          angle: this.outer.angle,
+          life: 1,
+          speed: Math.min(1, Math.abs(this.outer.angularVelocity) / cfg.maxAngularVelocity),
+        });
         if (this.outer.trail.length > cfg.trailMaxPoints) {
           this.outer.trail.shift();
         }
       }
 
       if (Math.abs(this.inner.angularVelocity) > 0.14) {
-        this.inner.trail.push({ angle: this.inner.angle, life: 1 });
+        this.inner.trail.push({
+          angle: this.inner.angle,
+          life: 1,
+          speed: Math.min(1, Math.abs(this.inner.angularVelocity) / cfg.maxAngularVelocity),
+        });
         if (this.inner.trail.length > cfg.trailMaxPoints) {
           this.inner.trail.shift();
         }
       }
     }
 
-    const fadeRate = dt * 2.6;
+    const fadeRate = dt * 2.35;
     this._fadeTrail(this.outer.trail, fadeRate);
     this._fadeTrail(this.inner.trail, fadeRate);
   }

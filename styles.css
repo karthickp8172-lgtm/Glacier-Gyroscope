@@ -1412,6 +1412,12 @@ kbd {
   margin-top: 2px;
 }
 
+.shake-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
 @media (max-width: 720px) {
   .achievements-grid {
     grid-template-columns: 1fr;

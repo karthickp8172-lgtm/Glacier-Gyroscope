@@ -144,6 +144,8 @@ export class GameEngine {
 
     if (state.mode !== GAME_STATES.PAUSED) {
       state.ambientTime += dt;
+      state.shakeTrauma = Math.max(0, (state.shakeTrauma || 0) - dt * 1.65);
+      state.impactFlash = Math.max(0, (state.impactFlash || 0) - dt * 2.2);
       this._updateSnow(dt);
       this._updateFrostPuffs(dt);
       this._updateDebris(dt);
@@ -159,8 +161,14 @@ export class GameEngine {
     if (
       state.mode === GAME_STATES.PLAYING &&
       !state.controlsModalOpen &&
-      !state.audioModalOpen
+      !state.audioModalOpen &&
+      !state.achievementsModalOpen
     ) {
+      if (state.victoryTransition?.active) {
+        this._updateVictoryTransition(dt);
+        this._updateSpotlight(dt);
+        return;
+      }
       if (state.recoveryTransition.active) {
         this._updateRecoveryTransition(dt);
         this._updateSpotlight(dt);
@@ -190,11 +198,12 @@ export class GameEngine {
     const windBoostX = windSigned * GAME_CONFIG.environment.windSnowBoostX;
 
     for (const flake of this.state.snow) {
-      flake.y += (flake.speedY + Math.abs(windSigned) * 14) * dt;
+      const wScale = flake.windScale ?? 1;
+      flake.y += (flake.speedY + Math.abs(windSigned) * 16 * wScale) * dt;
       flake.x +=
         (flake.driftX +
-          windBoostX +
-          Math.sin(this.state.ambientTime * 1.3 + flake.phase) * 12) *
+          windBoostX * wScale +
+          Math.sin(this.state.ambientTime * 1.3 + flake.phase) * 12 * wScale) *
         dt;
 
       if (flake.y > height + 6) {
@@ -376,12 +385,16 @@ export class GameEngine {
     }
     if (summary.joltJustStarted) {
       this.audio?.playJoltImpact();
+      state.addShakeTrauma(0.65);
+      state.impactFlash = Math.max(state.impactFlash || 0, 0.72);
     }
     if (summary.cornicePhase === 'warning' && this._prevCornicePhase !== 'warning') {
       this.audio?.playCorniceWarning();
     }
     if (summary.corniceJustStarted) {
       this.audio?.playCorniceShear();
+      state.addShakeTrauma(0.52);
+      state.impactFlash = Math.max(state.impactFlash || 0, 0.55);
     }
     this._prevJoltPhase = summary.joltPhase;
     this._prevCornicePhase = summary.cornicePhase;
@@ -397,6 +410,12 @@ export class GameEngine {
       summary.joltPhase === 'active' ||
       summary.joltPhase === 'warning' ||
       summary.cornicePhase === 'shearing';
+
+    if (summary.joltPhase === 'active' || summary.cornicePhase === 'shearing') {
+      state.shakeTrauma = Math.max(state.shakeTrauma, 0.24);
+    } else if (summary.joltPhase === 'warning') {
+      state.shakeTrauma = Math.max(state.shakeTrauma, 0.08);
+    }
 
     if (summary.activeCornice) {
       const cor = summary.activeCornice;
@@ -785,6 +804,19 @@ export class GameEngine {
     }
   }
 
+  _updateVictoryTransition(dt) {
+    const vic = this.state.victoryTransition;
+    vic.timer -= dt;
+    if (Math.random() < dt * 18) {
+      this.state.spawnBeaconBurst(vic.beaconX, vic.beaconY, 2);
+    }
+    if (vic.timer <= 0) {
+      vic.active = false;
+      vic.timer = 0;
+      this.state.completeCurrentLevel();
+    }
+  }
+
   _updateCheckpoints(dt) {
     const { state } = this;
     if (state.checkpointBanner.timer > 0) {
@@ -809,8 +841,9 @@ export class GameEngine {
     const p = state.player;
 
     if (rectsOverlap(p, state.level.goal)) {
-      state.completeCurrentLevel();
-      this.audio?.playVictory();
+      if (state.triggerVictoryTransition()) {
+        this.audio?.playVictory();
+      }
       return;
     }
 

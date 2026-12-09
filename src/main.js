@@ -1,5 +1,5 @@
 import { AudioSystem } from './audio.js';
-import { DIFFICULTY_PRESETS, GAME_STATES, LEVELS } from './config.js';
+import { DIFFICULTY_PRESETS, GAME_STATES, LEVELS, SHAKE_PRESETS } from './config.js';
 import { GameEngine } from './game.js';
 import { InputManager } from './input.js';
 import { Renderer } from './renderer.js';
@@ -98,6 +98,12 @@ function getElements() {
     valMasterVol: document.getElementById('val-master-vol'),
     sliderSfxVol: document.getElementById('slider-sfx-vol'),
     valSfxVol: document.getElementById('val-sfx-vol'),
+    valShakeMode: document.getElementById('val-shake-mode'),
+    shakeButtons: [
+      document.getElementById('btn-shake-off'),
+      document.getElementById('btn-shake-reduced'),
+      document.getElementById('btn-shake-full'),
+    ],
     btnAudioMute: document.getElementById('btn-audio-mute'),
     btnCloseAudio: document.getElementById('btn-close-audio'),
 
@@ -133,6 +139,7 @@ function createUiController(els, state, audio) {
   let lastAchievementsKey = null;
   let lastToastKey = null;
   let lastAudioKey = null;
+  let lastShakeKey = null;
   let lastControlsModal = null;
   let lastAudioModal = null;
   let lastAchievementsModal = null;
@@ -596,6 +603,19 @@ function createUiController(els, state, audio) {
       els.btnHudMute.classList.toggle('muted', aud.muted);
       lastAudioKey = audKey;
     }
+
+    const shakeMode = currentState.visualSettings?.shakeIntensity || 'full';
+    if (shakeMode !== lastShakeKey) {
+      const shakePreset = SHAKE_PRESETS[shakeMode] || SHAKE_PRESETS.full;
+      els.valShakeMode.textContent = shakePreset.label;
+      els.shakeButtons.forEach((btn) => {
+        if (!btn) return;
+        const active = btn.dataset.shake === shakePreset.id;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+      lastShakeKey = shakeMode;
+    }
   }
 
   const unlockAndClick = () => {
@@ -751,6 +771,18 @@ function createUiController(els, state, audio) {
     audio.unlock();
     audio.toggleMute();
     audio.playUiClick();
+  });
+
+  els.shakeButtons.forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      unlockAndClick();
+      const mode = btn.dataset.shake;
+      if (mode && SHAKE_PRESETS[mode]) {
+        state.setShakeIntensity(mode);
+      }
+      btn.blur();
+    });
   });
 
   els.btnCloseAudio.addEventListener('click', () => {

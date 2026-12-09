@@ -11,6 +11,12 @@ export const GAME_STATES = Object.freeze({
   FAILURE: 'failure',
 });
 
+export const SHAKE_PRESETS = Object.freeze({
+  off: { id: 'off', label: 'Off', scale: 0 },
+  reduced: { id: 'reduced', label: 'Reduced', scale: 0.45 },
+  full: { id: 'full', label: 'Full', scale: 1 },
+});
+
 export const DIFFICULTY_PRESETS = Object.freeze({
   relaxed: {
     id: 'relaxed',
@@ -159,8 +165,8 @@ export const GAME_CONFIG = Object.freeze({
     coordinationFalloffDeg: 75,
     rotorBaseSpeed: 4.5,
     rotorAlignedSpeed: 10.5,
-    trailMaxPoints: 18,
-    trailSampleInterval: 0.022,
+    trailMaxPoints: 24,
+    trailSampleInterval: 0.018,
   },
   platformPhysics: {
     safeTiltDeg: 10,
@@ -218,7 +224,7 @@ export const GAME_CONFIG = Object.freeze({
     maxDebrisParticles: 130,
   },
   atmosphere: {
-    snowCount: 72,
+    snowCount: 96,
     starCount: 44,
   },
   spotlight: {
