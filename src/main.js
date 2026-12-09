@@ -14,6 +14,7 @@ function getElements() {
     hudGyroLabel: document.getElementById('hud-gyro-label'),
     hudGyroStatus: document.getElementById('hud-gyro-status'),
     hudGyroAngles: document.getElementById('hud-gyro-angles'),
+    hudStabilityTrend: document.getElementById('hud-stability-trend'),
     hudStabilityValue: document.getElementById('hud-stability-value'),
     hudStabilityBar: document.getElementById('hud-stability-bar'),
     hudStabilityTrack: document.querySelector('.stability-track'),
@@ -56,6 +57,7 @@ function createUiController(els, state) {
   let lastMode = null;
   let lastLevelCode = null;
   let lastStabilityPct = null;
+  let lastStabilityTrendKey = null;
   let lastGyroSummary = null;
   let lastControlsModal = null;
   let lastMenuControlsExpanded = null;
@@ -120,6 +122,37 @@ function createUiController(els, state) {
       els.hudStabilityBar.classList.toggle('warn', stabilityPct <= 60 && stabilityPct > 30);
       els.hudStabilityBar.classList.toggle('critical', stabilityPct <= 30);
       lastStabilityPct = stabilityPct;
+    }
+
+    const hasCriticalBridge = currentState.tiltingPlatforms.some(
+      (plat) => plat.zone === 'critical'
+    );
+    let trendLabel = 'STEADY';
+    let trendClass = '';
+    if (hasCriticalBridge) {
+      trendLabel = 'CRITICAL';
+      trendClass = 'critical';
+    } else if (currentState.joltState.bannerTimer > 0.25) {
+      trendLabel = 'JOLT HIT';
+      trendClass = 'jolt';
+    } else if (currentState.joltState.warningActive) {
+      trendLabel = 'JOLT SOON';
+      trendClass = 'jolt';
+    } else if (currentState.stabilityTrend > 0) {
+      trendLabel = '▲ RISING';
+      trendClass = 'improving';
+    } else if (currentState.stabilityTrend < 0) {
+      trendLabel = '▼ DROPPING';
+      trendClass = 'deteriorating';
+    }
+
+    const trendKey = `${trendLabel}|${trendClass}`;
+    if (trendKey !== lastStabilityTrendKey) {
+      els.hudStabilityTrend.textContent = trendLabel;
+      els.hudStabilityTrend.className = trendClass
+        ? `stability-trend ${trendClass}`
+        : 'stability-trend';
+      lastStabilityTrendKey = trendKey;
     }
 
     const activeGyro = currentState.getActiveGyroscope();

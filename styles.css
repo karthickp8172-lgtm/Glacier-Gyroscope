@@ -174,7 +174,31 @@ body {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+}
+
+.stability-trend {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.stability-trend.improving {
+  color: #5efce8;
+}
+
+.stability-trend.deteriorating {
+  color: var(--amber);
+}
+
+.stability-trend.jolt {
+  color: var(--amber);
+}
+
+.stability-trend.critical {
+  color: var(--danger);
 }
 
 .stability-track {

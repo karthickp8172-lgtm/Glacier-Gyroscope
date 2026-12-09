@@ -242,16 +242,31 @@ export class Renderer {
       if (bridge) {
         const bx = bridge.x + bridge.width / 2;
         const by = bridge.y + bridge.height / 2;
+        const isDeteriorating = bridge.stabilityTrend < 0 || bridge.zone === 'critical';
+        const isImproving = bridge.stabilityTrend > 0 || gyro.isAligned;
         ctx.save();
-        ctx.strokeStyle = gyro.isAligned
-          ? 'rgba(94, 252, 232, 0.55)'
-          : 'rgba(108, 229, 255, 0.24)';
-        ctx.lineWidth = gyro.isAligned ? 2 : 1.4;
+        ctx.strokeStyle = isDeteriorating
+          ? 'rgba(251, 113, 133, 0.58)'
+          : isImproving
+            ? 'rgba(94, 252, 232, 0.55)'
+            : 'rgba(108, 229, 255, 0.28)';
+        ctx.lineWidth = gyro.isAligned || isDeteriorating ? 2.1 : 1.4;
         if (!gyro.isAligned) ctx.setLineDash([5, 5]);
         ctx.beginPath();
         ctx.moveTo(gyro.x, gyro.y);
         ctx.lineTo(bx, by);
         ctx.stroke();
+
+        // Animated stabilization pulse traveling down the tether when actively stabilizing
+        if (gyro.precessionActive || gyro.isAligned) {
+          const flowT = (state.ambientTime * 1.4) % 1;
+          const fx = gyro.x + (bx - gyro.x) * flowT;
+          const fy = gyro.y + (by - gyro.y) * flowT;
+          ctx.fillStyle = isDeteriorating ? '#fb7185' : '#5efce8';
+          ctx.beginPath();
+          ctx.arc(fx, fy, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
 
@@ -543,44 +558,182 @@ export class Renderer {
     for (const plat of state.level.platforms) {
       const cx = plat.x + plat.width / 2;
       const cy = plat.y + plat.height / 2;
+      const isBridge = plat.kind === 'bridge';
+
+      // Draw underside tilt limit gauge & jolt feedback before rotated deck
+      if (isBridge && typeof plat.getTiltDegrees === 'function') {
+        this._drawBridgeGauge(ctx, state, plat, cx, cy);
+      }
 
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(plat.tiltRad || 0);
+      ctx.rotate(plat.angle ?? plat.tiltRad ?? 0);
 
       const hw = plat.width / 2;
       const hh = plat.height / 2;
-      const isBridge = plat.kind === 'bridge';
+
+      let topColor = isBridge ? theme.platformBridgeTop : theme.platformIceTop;
+      let borderColor = isBridge ? 'rgba(124, 232, 255, 0.78)' : 'rgba(198, 244, 255, 0.6)';
+      let bodyColor = isBridge ? theme.platformBridgeBody : '#184467';
+
+      if (isBridge) {
+        if (plat.zone === 'critical') {
+          const pulse = 0.55 + 0.45 * Math.sin(state.ambientTime * 14);
+          topColor = '#fb7185';
+          borderColor = `rgba(251, 113, 133, ${pulse.toFixed(3)})`;
+          bodyColor = '#4c182a';
+        } else if (plat.zone === 'warning') {
+          topColor = '#fbbf24';
+          borderColor = 'rgba(251, 191, 36, 0.85)';
+          bodyColor = '#3c3118';
+        } else if (plat.gyroAssistStrength > 0.75) {
+          topColor = '#7efce8';
+          borderColor = 'rgba(94, 252, 232, 0.88)';
+        }
+      }
+
+      // Jolt flash glow around platform
+      if (isBridge && plat.joltPulse > 0) {
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = 16 * plat.joltPulse;
+      }
 
       // Platform body
-      ctx.fillStyle = isBridge ? theme.platformBridgeBody : '#184467';
+      ctx.fillStyle = bodyColor;
       ctx.beginPath();
       ctx.roundRect(-hw, -hh, plat.width, plat.height, 5);
       ctx.fill();
+      ctx.shadowBlur = 0;
 
       // Top ice/alloy surface strip
-      ctx.fillStyle = isBridge ? theme.platformBridgeTop : theme.platformIceTop;
+      ctx.fillStyle = topColor;
       ctx.beginPath();
       ctx.roundRect(-hw, -hh, plat.width, 7, [5, 5, 1, 1]);
       ctx.fill();
 
       // Border
-      ctx.strokeStyle = isBridge ? 'rgba(124, 232, 255, 0.75)' : 'rgba(198, 244, 255, 0.6)';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = isBridge && plat.zone === 'critical' ? 2 : 1.4;
       ctx.beginPath();
       ctx.roundRect(-hw, -hh, plat.width, plat.height, 5);
       ctx.stroke();
 
-      // Mechanical hub detail on crevasse-bridge platforms
+      // Mechanical pivot trunnion on crevasse-bridge platforms
       if (isBridge) {
-        ctx.fillStyle = '#7ce8ff';
+        ctx.fillStyle = '#0a2238';
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(0, 2, 4, 0, Math.PI * 2);
+        ctx.arc(0, 2, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = topColor;
+        ctx.beginPath();
+        ctx.arc(0, 2, 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
 
       ctx.restore();
     }
+  }
+
+  _drawBridgeGauge(ctx, state, plat, cx, cy) {
+    const gaugeR = 32;
+    const baseAngle = Math.PI / 2;
+
+    ctx.save();
+    ctx.translate(cx, cy + 8);
+
+    // Safe zone arc (centered at bottom)
+    ctx.strokeStyle = 'rgba(108, 229, 255, 0.32)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(
+      0,
+      0,
+      gaugeR,
+      baseAngle - plat.safeTiltLimitRad,
+      baseAngle + plat.safeTiltLimitRad
+    );
+    ctx.stroke();
+
+    // Critical boundary markers
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.6)';
+    ctx.lineWidth = 2;
+    for (const dir of [-1, 1]) {
+      const a = baseAngle + dir * plat.criticalTiltLimitRad;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (gaugeR - 4), Math.sin(a) * (gaugeR - 4));
+      ctx.lineTo(Math.cos(a) * (gaugeR + 4), Math.sin(a) * (gaugeR + 4));
+      ctx.stroke();
+    }
+
+    // Current tilt indicator needle
+    const needleA = baseAngle + plat.angle;
+    ctx.strokeStyle =
+      plat.zone === 'critical'
+        ? '#fb7185'
+        : plat.zone === 'warning'
+          ? '#fbbf24'
+          : '#7ce8ff';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(needleA) * (gaugeR + 2), Math.sin(needleA) * (gaugeR + 2));
+    ctx.stroke();
+
+    // Incoming jolt warning ring or impact shockwave
+    if (plat.warningActive) {
+      const blink = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(state.ambientTime * 16));
+      ctx.strokeStyle = `rgba(251, 191, 36, ${blink.toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, -8, plat.width * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    if (plat.joltPulse > 0) {
+      const shockR = 16 + (1 - plat.joltPulse) * 48;
+      ctx.strokeStyle = `rgba(251, 191, 36, ${(plat.joltPulse * 0.75).toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -8, shockR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Critical collapse countdown bar beneath gauge
+    if (plat.criticalRatio > 0) {
+      const barW = 56;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(-barW / 2, gaugeR + 9, barW, 5);
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(-barW / 2, gaugeR + 9, barW * plat.criticalRatio, 5);
+    }
+
+    // Compact tilt angle & trend readout
+    const deg = plat.getTiltDegrees();
+    const trendGlyph =
+      plat.stabilityTrend > 0 ? ' ▲' : plat.stabilityTrend < 0 ? ' ▼' : '';
+    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle =
+      plat.zone === 'critical'
+        ? '#fb7185'
+        : plat.zone === 'warning'
+          ? '#fbbf24'
+          : plat.stabilityTrend > 0
+            ? '#5efce8'
+            : 'rgba(198, 244, 255, 0.8)';
+    ctx.fillText(
+      `${deg >= 0 ? '+' : ''}${deg.toFixed(1)}°${trendGlyph}`,
+      0,
+      gaugeR + (plat.criticalRatio > 0 ? 26 : 16)
+    );
+
+    ctx.restore();
   }
 
   _drawGoalBeacon(ctx, state) {

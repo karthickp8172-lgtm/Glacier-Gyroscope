@@ -114,7 +114,7 @@ export class GameEngine {
     if (state.mode === GAME_STATES.PLAYING && !state.controlsModalOpen) {
       state.elapsedTime += dt;
       this._updateGyroscopes(dt);
-      this._updateTremorAndPlatforms(dt);
+      this._updatePlatformsAndJolts(dt);
       this._updatePlayer(dt);
       this._updateStability(dt);
       this._checkWinLoseConditions();
@@ -253,28 +253,58 @@ export class GameEngine {
     });
   }
 
-  _updateTremorAndPlatforms() {
+  _updatePlatformsAndJolts(dt) {
     const { state } = this;
-    const { tremorInterval, tremorDuration } = GAME_CONFIG.stability;
+    const jolt = state.joltState;
+    const levelPhys = state.level.platformPhysics || {};
+    const joltInterval =
+      levelPhys.joltInterval ?? GAME_CONFIG.platformPhysics.joltInterval;
+    const joltWarningSec =
+      levelPhys.joltWarningSec ?? GAME_CONFIG.platformPhysics.joltWarningSec;
 
-    state.tremorTimer = (state.elapsedTime % tremorInterval);
-    state.tremorActive = state.tremorTimer >= tremorInterval - tremorDuration;
+    if (jolt.bannerTimer > 0) {
+      jolt.bannerTimer = Math.max(0, jolt.bannerTimer - dt);
+    }
 
-    state.level.platforms.forEach((plat, idx) => {
-      if (plat.kind === 'bridge') {
-        const linkedGyro = state.gyroscopes.find((g) => g.bridgeId === plat.id);
-        const calmFactor = linkedGyro
-          ? linkedGyro.isAligned
-            ? 0.15
-            : 1 - linkedGyro.alignmentScore * 0.45
-          : 1;
-        const maxRad = ((plat.maxTiltDeg || 4) * Math.PI) / 180;
-        const amp = (state.tremorActive ? 1.55 : 0.65) * calmFactor;
-        plat.tiltRad = Math.sin(state.ambientTime * 2.1 + idx * 1.4) * maxRad * amp;
-      } else {
-        plat.tiltRad = 0;
+    jolt.timer -= dt;
+    jolt.warningActive = jolt.timer <= joltWarningSec;
+    state.tremorActive = jolt.warningActive || jolt.bannerTimer > 0.9;
+
+    const triggerJolt = jolt.timer <= 0;
+    if (triggerJolt) {
+      jolt.timer = joltInterval;
+      jolt.warningActive = false;
+      jolt.bannerTimer = 1.35;
+    }
+
+    const p = state.player;
+    const playerCenterX = p.x + p.width * 0.5;
+
+    for (const plat of state.tiltingPlatforms) {
+      const linkedGyro =
+        state.gyroscopes.find((g) => g.bridgeId === plat.id) || null;
+
+      if (triggerJolt) {
+        plat.applyJolt(jolt.nextDirection, 1, linkedGyro);
+        state.spawnFrostPuff(plat.getCenterX(), plat.getCenterY(), 8);
       }
-    });
+
+      const playerOnPlatform = p.onBridge && p.bridgeId === plat.id;
+      const playerOffsetNorm = playerOnPlatform
+        ? (playerCenterX - plat.getCenterX()) / (plat.width * 0.5)
+        : 0;
+
+      plat.update(dt, {
+        playerOnPlatform,
+        playerOffsetNorm,
+        linkedGyro,
+        warningActive: jolt.warningActive,
+      });
+    }
+
+    if (triggerJolt) {
+      jolt.nextDirection *= -1;
+    }
   }
 
   _updatePlayer(dt) {
@@ -282,9 +312,15 @@ export class GameEngine {
     const p = state.player;
     const cfg = GAME_CONFIG.player;
     const phys = GAME_CONFIG.physics;
-    const solids = [...state.level.floors, ...state.level.platforms];
+    const staticSolids = [
+      ...state.level.floors,
+      ...state.level.platforms.filter((plat) => plat.kind !== 'bridge'),
+    ];
 
     const wasOnGround = p.onGround;
+    const prevBridge = p.onBridge
+      ? state.tiltingPlatforms.find((plat) => plat.id === p.bridgeId)
+      : null;
     const moveAxis = input.getMoveAxis();
 
     // Horizontal acceleration & friction
@@ -295,6 +331,12 @@ export class GameEngine {
     } else {
       const friction = p.onGround ? cfg.groundFriction : cfg.airFriction;
       p.vx = approach(p.vx, 0, friction * dt);
+    }
+
+    // Slope slide along tilted ice bridge
+    if (prevBridge) {
+      p.vx += Math.sin(prevBridge.angle) * prevBridge.config.slopeSlideAccel * dt;
+      p.vx = Math.max(-cfg.maxSpeed * 1.15, Math.min(cfg.maxSpeed * 1.15, p.vx));
     }
 
     // Coyote time & jump buffer
@@ -314,6 +356,7 @@ export class GameEngine {
       p.vy = -cfg.jumpVelocity;
       p.onGround = false;
       p.onBridge = false;
+      p.bridgeId = null;
       p.coyoteTimer = 0;
       p.jumpBufferTimer = 0;
       state.spawnFrostPuff(p.x + p.width / 2, p.y + p.height, 7);
@@ -322,11 +365,11 @@ export class GameEngine {
     // Gravity
     p.vy = Math.min(phys.maxFallSpeed, p.vy + phys.gravity * dt);
 
-    // Move & resolve X collisions
+    // Move & resolve X collisions against static floors/ledges
     p.x += p.vx * dt;
     p.x = Math.max(0, Math.min(GAME_CONFIG.canvas.width - p.width, p.x));
 
-    for (const solid of solids) {
+    for (const solid of staticSolids) {
       if (rectsOverlap(p, solid)) {
         if (p.vx > 0) {
           p.x = solid.x - p.width;
@@ -338,23 +381,43 @@ export class GameEngine {
       }
     }
 
-    // Move & resolve Y collisions
+    // Move & resolve Y collisions (static solids + sloped tilting bridges)
+    const prevBottom = p.y + p.height;
     p.y += p.vy * dt;
     p.onGround = false;
     p.onBridge = false;
+    p.bridgeId = null;
 
-    for (const solid of solids) {
+    for (const solid of staticSolids) {
       if (rectsOverlap(p, solid)) {
         if (p.vy >= 0) {
           p.y = solid.y - p.height;
           p.vy = 0;
           p.onGround = true;
-          if (solid.kind === 'bridge') {
-            p.onBridge = true;
-          }
         } else if (p.vy < 0) {
           p.y = solid.y + solid.height;
           p.vy = 0;
+        }
+      }
+    }
+
+    const playerCenterX = p.x + p.width * 0.5;
+    for (const bridge of state.tiltingPlatforms) {
+      if (
+        p.x + p.width > bridge.x + 2 &&
+        p.x < bridge.x + bridge.width - 2
+      ) {
+        const surfaceY = bridge.getSurfaceYAt(playerCenterX);
+        if (
+          p.vy >= 0 &&
+          prevBottom <= surfaceY + 14 &&
+          p.y + p.height >= surfaceY - 4
+        ) {
+          p.y = surfaceY - p.height;
+          p.vy = 0;
+          p.onGround = true;
+          p.onBridge = true;
+          p.bridgeId = bridge.id;
         }
       }
     }
@@ -371,27 +434,23 @@ export class GameEngine {
     }
   }
 
-  _updateStability(dt) {
+  _updateStability() {
     const { state } = this;
-    const cfg = GAME_CONFIG.stability;
-
-    let delta = 0;
-    const alignedRatio =
-      state.gyroscopes.length > 0
-        ? state.gyroscopes.filter((g) => g.isAligned).length / state.gyroscopes.length
-        : 0;
-
-    if (state.player.onBridge) {
-      delta -= cfg.bridgeDrainPerSec * (1 - alignedRatio * 0.75);
-    } else if (state.player.onGround) {
-      delta += cfg.recoveryPerSec;
+    if (state.tiltingPlatforms.length === 0) {
+      state.stability = GAME_CONFIG.stability.max;
+      state.stabilityTrend = 0;
+      return;
     }
 
-    if (state.tremorActive) {
-      delta -= cfg.tremorDrainPerSec * (1 - alignedRatio * 0.5);
+    let worstPlat = state.tiltingPlatforms[0];
+    for (const plat of state.tiltingPlatforms) {
+      if (plat.stability < worstPlat.stability) {
+        worstPlat = plat;
+      }
     }
 
-    state.stability = Math.max(0, Math.min(cfg.max, state.stability + delta * dt));
+    state.stability = worstPlat.stability;
+    state.stabilityTrend = worstPlat.stabilityTrend;
   }
 
   _checkWinLoseConditions() {
@@ -410,8 +469,13 @@ export class GameEngine {
       return;
     }
 
-    if (state.stability <= 0) {
-      state.failureReason = 'Bridge stability collapsed under glacial stress.';
+    const collapsedPlat = state.tiltingPlatforms.find(
+      (plat) => plat.criticalTimer >= plat.maxCriticalHoldSec
+    );
+    if (collapsedPlat) {
+      state.stability = 0;
+      state.failureReason =
+        'Ice bridge exceeded its critical tilt threshold for too long.';
       state.setMode(GAME_STATES.FAILURE);
     }
   }

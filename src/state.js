@@ -1,5 +1,6 @@
 import { GAME_CONFIG, GAME_STATES, LEVELS } from './config.js';
 import { GyroscopeAssembly } from './gyroscope.js';
+import { TiltingPlatform } from './platform.js';
 
 /**
  * Creates ambient snow particles across the logical canvas.
@@ -46,6 +47,7 @@ export class GameState {
     this.mode = GAME_STATES.MENU;
     this.levelIndex = 0;
     this.stability = GAME_CONFIG.stability.max;
+    this.stabilityTrend = 0;
     this.elapsedTime = 0;
     this.ambientTime = 0;
     this.tremorTimer = 0;
@@ -69,7 +71,14 @@ export class GameState {
     this.player = null;
     this.spotlight = null;
     this.gyroscopes = [];
+    this.tiltingPlatforms = [];
     this.activeGyroIndex = 0;
+    this.joltState = {
+      timer: GAME_CONFIG.platformPhysics.joltInterval,
+      warningActive: false,
+      nextDirection: 1,
+      bannerTimer: 0,
+    };
     this.gyroDrag = {
       active: false,
       ring: 'outer',
@@ -88,24 +97,38 @@ export class GameState {
 
     this.levelIndex = safeIndex;
     this.stability = template.initialStability ?? GAME_CONFIG.stability.max;
+    this.stabilityTrend = 0;
     this.elapsedTime = 0;
     this.tremorTimer = 0;
     this.tremorActive = false;
     this.failureReason = '';
     this.frostPuffs = [];
 
+    const joltInterval =
+      template.platformPhysics?.joltInterval ?? GAME_CONFIG.platformPhysics.joltInterval;
+    this.joltState = {
+      timer: joltInterval,
+      warningActive: false,
+      nextDirection: 1,
+      bannerTimer: 0,
+    };
+
     this.level = {
       ...template,
       floors: template.floors.map((f) => ({ ...f })),
       crevasses: template.crevasses.map((c) => ({ ...c })),
-      platforms: template.platforms.map((p) => ({
-        ...p,
-        baseY: p.y,
-        tiltRad: 0,
-      })),
+      platforms: template.platforms.map((p) =>
+        p.kind === 'bridge'
+          ? new TiltingPlatform(p, template.platformPhysics)
+          : { ...p, baseY: p.y, tiltRad: 0 }
+      ),
       gyroAnchors: template.gyroAnchors.map((g) => ({ ...g })),
       goal: { ...template.goal },
     };
+
+    this.tiltingPlatforms = this.level.platforms.filter(
+      (p) => p instanceof TiltingPlatform
+    );
 
     this.player = {
       x: template.spawn.x,
@@ -117,6 +140,7 @@ export class GameState {
       facing: 1,
       onGround: false,
       onBridge: false,
+      bridgeId: null,
       coyoteTimer: 0,
       jumpBufferTimer: 0,
       walkCycle: 0,
